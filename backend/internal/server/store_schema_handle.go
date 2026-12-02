@@ -154,6 +154,14 @@ func SchemaMigrationRegistry() []dbschema.Migration {
 			StatementBudget:  8,
 			ChecksumOverride: "tokenhub-schema-image-job-worker-instance-v1",
 		},
+		// contact-sync: schema migration registration
+		{
+			Version:          12,
+			Name:             "add-directory-employees",
+			Go:               addDirectoryEmployees,
+			StatementBudget:  8,
+			ChecksumOverride: "tokenhub-schema-directory-employees-v1",
+		},
 	}
 }
 

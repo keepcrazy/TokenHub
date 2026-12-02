@@ -369,6 +369,9 @@ docker inspect --format 'memory={{.HostConfig.Memory}} memory_swap={{.HostConfig
 | `TOKENHUB_ENV` | `prod` | 运行环境标识 |
 | `TOKENHUB_HTTP_ADDR` | `:8080` | 后端监听地址 |
 | `TOKENHUB_PUBLIC_BASE_URL` | `http://localhost:8080` | 展示给用户的后端地址 |
+| `TOKENHUB_FEISHU_APP_ID` | 空 | 飞书通讯录同步应用 ID |
+| `TOKENHUB_FEISHU_APP_SECRET` | 空 | 飞书通讯录同步应用密钥 |
+| `TOKENHUB_FEISHU_EMAIL_DOMAIN` | `suijin.com` | 新建账号使用的邮箱域名 |
 | `TOKENHUB_RELEASE_REPOSITORY` | `astaxie/TokenHub` | 版本检查使用的可信公开 GitHub 仓库，格式为 `owner/repository` |
 | `TOKENHUB_DEPLOYMENT_TYPE` | 编译期取值 | 覆盖二进制中编译的部署类型：`source`、`container` 或 `native`。Compose 文件设置为 `container` |
 | `TOKENHUB_MANAGED_UPDATES` | `false` | 允许容器部署执行在线更新与回退；原生部署始终允许 |

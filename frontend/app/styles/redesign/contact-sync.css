@@ -1,0 +1,189 @@
+.contact-sync-panel {
+  margin: 0;
+}
+
+.contact-sync-view {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.contact-sync-view > .toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+
+.contact-sync-view > .toolbar:first-of-type {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 600px);
+  justify-content: start;
+}
+
+.contact-sync-view > .contact-sync-toolbar-secondary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.contact-sync-toolbar-tabs,
+.contact-sync-toolbar-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.contact-sync-run {
+  margin-left: auto;
+}
+
+.contact-sync-view > .toolbar:first-of-type input {
+  width: 100%;
+  min-width: 0;
+}
+
+.contact-sync-view button:focus-visible,
+.contact-sync-view input:focus-visible,
+.contact-sync-view select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.contact-sync-view > .contact-sync-status,
+.contact-sync-view > .error-text[role="alert"] {
+  margin: 0;
+}
+
+.contact-sync-view > .contact-sync-status {
+  color: var(--ink-2);
+}
+
+.contact-sync-view > .contact-sync-status.is-success {
+  color: var(--ink);
+}
+
+.contact-sync-view > .error-text[role="alert"] {
+  color: var(--red);
+  overflow-wrap: anywhere;
+}
+
+.contact-sync-view > .contact-sync-batch-results {
+  max-height: 144px;
+  overflow: auto;
+  margin: 0;
+}
+
+.contact-sync-view > .table-scroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.contact-sync-view > .table-scroll table {
+  width: 100%;
+  min-width: 900px;
+}
+
+.contact-sync-view > .table-scroll th:first-child,
+.contact-sync-view > .table-scroll td:first-child {
+  width: 48px;
+  text-align: center;
+}
+
+.contact-sync-view > .table-scroll th:last-child,
+.contact-sync-view > .table-scroll td:last-child {
+  width: 180px;
+  white-space: nowrap;
+}
+
+.contact-sync-view > .table-scroll td .inline-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.contact-sync-view > .pagination {
+  margin-top: 0;
+}
+
+.contact-sync-view dialog.modal {
+  width: min(720px, calc(100vw - 32px));
+  max-width: none;
+  max-height: min(85vh, 720px);
+  overflow: auto;
+}
+
+.contact-sync-view dialog.modal > form[method="dialog"] {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.contact-sync-view dialog.modal > label {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.contact-sync-view dialog.modal select,
+.contact-sync-view dialog.modal input {
+  width: 100%;
+  min-height: 40px;
+}
+
+.contact-sync-view dialog.modal .table-scroll {
+  max-height: 42vh;
+  overflow: auto;
+}
+
+.contact-sync-view dialog.modal .inline-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+@media (max-width: 640px) {
+  .contact-sync-view > .toolbar:first-of-type {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .contact-sync-view > .toolbar:first-of-type input {
+    max-width: none;
+    min-height: 44px;
+  }
+
+  .contact-sync-view > .toolbar .button,
+  .contact-sync-view > .table-scroll .button,
+  .contact-sync-view dialog.modal button {
+    min-height: 44px;
+  }
+
+  .contact-sync-view > .contact-sync-toolbar-secondary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .contact-sync-toolbar-tabs {
+    grid-column: 1 / -1;
+  }
+
+  .contact-sync-toolbar-actions {
+    grid-column: 1;
+  }
+
+  .contact-sync-view .contact-sync-run {
+    grid-column: 2;
+    margin-left: 0;
+  }
+
+  .contact-sync-view > .table-scroll table {
+    min-width: 820px;
+  }
+
+  .contact-sync-view dialog.modal {
+    padding: 16px;
+  }
+}

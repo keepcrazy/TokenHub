@@ -1282,7 +1282,9 @@ export type ViewKey =
   | "database-status"
   | "announcements"
   | "identity-providers"
-  | "settings";
+  | "settings"
+  // contact-sync: ViewKey
+  | "contact-sync";
 
 export const viewRoutes: Record<ViewKey, string> = {
   overview: "/overview",
@@ -1318,6 +1320,8 @@ export const viewRoutes: Record<ViewKey, string> = {
   announcements: "/announcements",
   "identity-providers": "/identity-providers",
   settings: "/settings",
+  // contact-sync: view route
+  "contact-sync": "/contact-sync",
 };
 
 export const routeViews = Object.fromEntries(

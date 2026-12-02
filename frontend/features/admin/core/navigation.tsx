@@ -89,6 +89,8 @@ export const adminNavGroups: NavGroup[] = [
       { view: "api-keys", label: "Key 管理", icon: KeyRound },
       { view: "teams", label: "团队分组", icon: Users },
       { view: "users", label: "用户管理", icon: Users },
+      // contact-sync: navigation item
+      { view: "contact-sync", label: "通讯录同步", icon: Users },
       { view: "approvals", label: "审批记录", icon: ShieldCheck },
     ],
   },
@@ -212,6 +214,11 @@ export const standaloneViewMeta: Partial<Record<ViewKey, { title: string; descri
   "plugin-pages": {
     title: "插件扩展",
     description: "打开插件贡献的管理页面和操作面板。",
+  },
+  // contact-sync: standalone view metadata
+  "contact-sync": {
+    title: "通讯录同步",
+    description: "同步飞书通讯录，人工确认员工账号与 Key 发放。",
   },
 };
 

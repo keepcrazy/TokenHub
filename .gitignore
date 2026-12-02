@@ -25,6 +25,9 @@ IMPLEMENTATION_PLAN.md
 # Local research materials
 /papers/
 
+# Local OpenSpec workspace (never published)
+/openspec/
+
 # Go
 bin/
 .tmp/

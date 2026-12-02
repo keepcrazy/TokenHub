@@ -12,21 +12,25 @@ import (
 )
 
 type Config struct {
-	SemanticRoutingEnabled     bool
-	SemanticRoutingProjects    []string
-	TypeSafeAPIKey             string
-	TypeSafeModel              string
-	SemanticRoutingTimeoutMS   int
-	Environment                string
-	AppVersion                 string
-	BuildType                  string
-	DeploymentType             string
-	ManagedUpdates             bool
-	ReleaseRepository          string
-	InstallRoot                string
-	AdminToken                 string
-	BootstrapAdminPassword     string
-	PublicBaseURL              string
+	SemanticRoutingEnabled   bool
+	SemanticRoutingProjects  []string
+	TypeSafeAPIKey           string
+	TypeSafeModel            string
+	SemanticRoutingTimeoutMS int
+	Environment              string
+	AppVersion               string
+	BuildType                string
+	DeploymentType           string
+	ManagedUpdates           bool
+	ReleaseRepository        string
+	InstallRoot              string
+	AdminToken               string
+	BootstrapAdminPassword   string
+	PublicBaseURL            string
+	// contact-sync: Feishu integration settings
+	FeishuAppID                string
+	FeishuAppSecret            string
+	FeishuEmailDomain          string
 	DatabaseURL                string
 	SQLiteBackupDir            string
 	ModelCatalogFile           string
@@ -138,21 +142,25 @@ type Config struct {
 
 func ConfigFromEnv() Config {
 	return Config{
-		SemanticRoutingEnabled:             getenvBool("TOKENHUB_SEMANTIC_ROUTING_ENABLED", false),
-		SemanticRoutingProjects:            getenvList("TOKENHUB_SEMANTIC_ROUTING_PROJECTS"),
-		TypeSafeAPIKey:                     getenv("TOKENHUB_TYPESAFE_API_KEY", ""),
-		TypeSafeModel:                      getenv("TOKENHUB_TYPESAFE_MODEL", "jev-1.13.0"),
-		SemanticRoutingTimeoutMS:           getenvSetInt("TOKENHUB_SEMANTIC_ROUTING_TIMEOUT_MS", 1000),
-		Environment:                        getenv("TOKENHUB_ENV", "dev"),
-		AppVersion:                         DefaultAppVersion,
-		BuildType:                          defaultBuildType,
-		DeploymentType:                     sourceDeploymentType,
-		ManagedUpdates:                     getenvBool("TOKENHUB_MANAGED_UPDATES", false),
-		ReleaseRepository:                  getenv("TOKENHUB_RELEASE_REPOSITORY", defaultReleaseRepository),
-		InstallRoot:                        getenv("TOKENHUB_INSTALL_ROOT", defaultNativeInstallRoot),
-		AdminToken:                         getenv("TOKENHUB_ADMIN_TOKEN", "dev_admin_token"),
-		BootstrapAdminPassword:             getenv("TOKENHUB_BOOTSTRAP_ADMIN_PASSWORD", "admin123456"),
-		PublicBaseURL:                      getenv("TOKENHUB_PUBLIC_BASE_URL", ""),
+		SemanticRoutingEnabled:   getenvBool("TOKENHUB_SEMANTIC_ROUTING_ENABLED", false),
+		SemanticRoutingProjects:  getenvList("TOKENHUB_SEMANTIC_ROUTING_PROJECTS"),
+		TypeSafeAPIKey:           getenv("TOKENHUB_TYPESAFE_API_KEY", ""),
+		TypeSafeModel:            getenv("TOKENHUB_TYPESAFE_MODEL", "jev-1.13.0"),
+		SemanticRoutingTimeoutMS: getenvSetInt("TOKENHUB_SEMANTIC_ROUTING_TIMEOUT_MS", 1000),
+		Environment:              getenv("TOKENHUB_ENV", "dev"),
+		AppVersion:               DefaultAppVersion,
+		BuildType:                defaultBuildType,
+		DeploymentType:           sourceDeploymentType,
+		ManagedUpdates:           getenvBool("TOKENHUB_MANAGED_UPDATES", false),
+		ReleaseRepository:        getenv("TOKENHUB_RELEASE_REPOSITORY", defaultReleaseRepository),
+		InstallRoot:              getenv("TOKENHUB_INSTALL_ROOT", defaultNativeInstallRoot),
+		AdminToken:               getenv("TOKENHUB_ADMIN_TOKEN", "dev_admin_token"),
+		BootstrapAdminPassword:   getenv("TOKENHUB_BOOTSTRAP_ADMIN_PASSWORD", "admin123456"),
+		PublicBaseURL:            getenv("TOKENHUB_PUBLIC_BASE_URL", ""),
+		// contact-sync: Feishu environment
+		FeishuAppID:                        getenv("TOKENHUB_FEISHU_APP_ID", ""),
+		FeishuAppSecret:                    getenv("TOKENHUB_FEISHU_APP_SECRET", ""),
+		FeishuEmailDomain:                  getenv("TOKENHUB_FEISHU_EMAIL_DOMAIN", "suijin.com"),
 		DatabaseURL:                        resolveDatabaseURL(),
 		SQLiteBackupDir:                    getenv("TOKENHUB_SQLITE_BACKUP_DIR", defaultSQLiteBackupDir()),
 		ModelCatalogFile:                   getenv("TOKENHUB_MODEL_CATALOG_FILE", defaultModelCatalogFile()),

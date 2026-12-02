@@ -54,6 +54,8 @@ import { APIKeyWizardModal, UserImportModal } from "../views/modals";
 import { EditModal, SettingsView } from "../views/settings-table";
 import { BillingView, UsageView } from "../views/usage-billing";
 import { APIKeyUsageView } from "../views/api-key-usage";
+// contact-sync: view import
+import { ContactSyncView } from "../views/contact-sync";
 
 export function AdminConsole({ defaultBaseURL }: { defaultBaseURL: string }) {
   const pathname = usePathname();
@@ -949,6 +951,9 @@ export function AdminConsole({ defaultBaseURL }: { defaultBaseURL: string }) {
             )
           ) : activeView === "plugin-pages" ? (
             <PluginPageView activePageKey={activePluginPageKey} api={api} data={data} onSelectPage={selectPluginPage} />
+          ) : activeView === "contact-sync" ? (
+            // contact-sync: view rendering
+            <ContactSyncView api={api} data={data} onNotice={setNotice} />
           ) : activeView === "settings" ? (
             <SettingsView
               api={api}
