@@ -302,7 +302,7 @@ func adminMethodRouteContracts() []adminMethodRouteContract {
 		{name: "provider_models_import", allowedMethod: http.MethodPost, wrongMethod: http.MethodGet, path: "/api/admin/provider-models/import", userWantStatus: http.StatusMethodNotAllowed, userWantCode: "method_not_allowed"},
 		{name: "models_restore_defaults", allowedMethod: http.MethodPost, wrongMethod: http.MethodGet, path: "/api/admin/models/restore-defaults", userWantStatus: http.StatusMethodNotAllowed, userWantCode: "method_not_allowed"},
 		{name: "routing_policy_simulation", allowedMethod: http.MethodPost, wrongMethod: http.MethodGet, path: "/api/admin/routing-policies/simulate", userWantStatus: http.StatusForbidden, userWantCode: "admin_forbidden"},
-		// contact-sync: route method contracts
+		// contact-sync: method route contracts
 		{name: "contact_sync_run", allowedMethod: http.MethodPost, wrongMethod: http.MethodGet, path: "/api/admin/contact-sync/run", userWantStatus: http.StatusForbidden, userWantCode: "admin_forbidden"},
 		{name: "contact_sync_status", allowedMethod: http.MethodGet, wrongMethod: http.MethodPost, path: "/api/admin/contact-sync/status", userWantStatus: http.StatusForbidden, userWantCode: "admin_forbidden"},
 		{name: "contact_sync_candidates", allowedMethod: http.MethodGet, wrongMethod: http.MethodPost, path: "/api/admin/contact-sync/candidates", userWantStatus: http.StatusForbidden, userWantCode: "admin_forbidden"},
@@ -310,7 +310,7 @@ func adminMethodRouteContracts() []adminMethodRouteContract {
 		{name: "contact_sync_provision", allowedMethod: http.MethodPost, wrongMethod: http.MethodGet, path: "/api/admin/contact-sync/provision", userWantStatus: http.StatusForbidden, userWantCode: "admin_forbidden"},
 		{name: "contact_sync_issue_key", allowedMethod: http.MethodPost, wrongMethod: http.MethodGet, path: "/api/admin/contact-sync/issue-key", userWantStatus: http.StatusForbidden, userWantCode: "admin_forbidden"},
 		{name: "contact_sync_link", allowedMethod: http.MethodPost, wrongMethod: http.MethodGet, path: "/api/admin/contact-sync/link", userWantStatus: http.StatusForbidden, userWantCode: "admin_forbidden"},
-		{name: "contact_sync_bind_project", allowedMethod: http.MethodPost, wrongMethod: http.MethodGet, path: "/api/admin/contact-sync/bind-project", userWantStatus: http.StatusForbidden, userWantCode: "admin_forbidden"},
 		{name: "contact_sync_reconcile", allowedMethod: http.MethodPost, wrongMethod: http.MethodGet, path: "/api/admin/contact-sync/reconcile", userWantStatus: http.StatusForbidden, userWantCode: "admin_forbidden"},
+		{name: "contact_sync_bind_project", allowedMethod: http.MethodPost, wrongMethod: http.MethodGet, path: "/api/admin/contact-sync/bind-project", userWantStatus: http.StatusForbidden, userWantCode: "admin_forbidden"},
 	}
 }

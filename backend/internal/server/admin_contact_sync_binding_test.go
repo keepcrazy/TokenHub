@@ -22,7 +22,7 @@ func TestContactSyncLinkAndBindProjectEndpoints(t *testing.T) {
 	}
 	assigned := time.Now().UTC().Add(-time.Hour)
 	if err := store.db.Create(&[]DirectoryEmployee{
-		{ID: "dir-old-link-test", Source: directorySourceFeishu, ExternalID: "union-old-link-test", Name: "Old", AdminUserID: user.ID, AssignedAt: &assigned},
+		{ID: "dir-old-link-test", Source: directorySourceFeishu, ExternalID: "union-old-link-test", Name: "Old", AssignedAt: &assigned},
 		{ID: "dir-new-link-test", Source: directorySourceFeishu, ExternalID: "union-new-link-test", Name: "New"},
 	}).Error; err != nil {
 		t.Fatal(err)
@@ -52,7 +52,7 @@ func TestContactSyncLinkAndBindProjectEndpoints(t *testing.T) {
 	if err := store.db.First(&newRow, "id = ?", "dir-new-link-test").Error; err != nil {
 		t.Fatal(err)
 	}
-	if oldRow.AdminUserID != "" || oldRow.AssignedAt != nil || newRow.AdminUserID != user.ID || newRow.ProjectID != "project-bind-test" {
+	if oldRow.AdminUserID != "" || oldRow.AssignedAt == nil || !oldRow.AssignedAt.Equal(assigned) || newRow.AdminUserID != user.ID || newRow.ProjectID != "project-bind-test" {
 		t.Fatalf("unexpected link/bind result: old=%+v new=%+v", oldRow, newRow)
 	}
 	var count int64

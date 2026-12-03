@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 const sourceExtension = /\.[cm]?[jt]sx?$/;
 const literalTxCall = /\btx\(\s*("(?:\\.|[^"\\])*")/g;
-const literalProperty = /(?:^|[,{]\s*)("(?:\\.|[^"\\])*")\s*:/gm;
+const literalProperty = /(?:[,{]\s*|^[ \t]*)("(?:\\.|[^"\\])*")\s*:/gm;
 
 export function sourceFiles(root) {
   return readdirSync(root, { withFileTypes: true }).flatMap((entry) => {

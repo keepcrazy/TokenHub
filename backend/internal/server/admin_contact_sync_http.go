@@ -6,7 +6,7 @@ import (
 )
 
 func (s *Server) handleAdminContactSyncCandidates(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireAdmin(w, r, "identity", r.Method); !ok {
+	if _, ok := s.requireContactSyncAdmin(w, r); !ok {
 		return
 	}
 	store, ok := s.store.(*GormStore)
@@ -15,7 +15,7 @@ func (s *Server) handleAdminContactSyncCandidates(w http.ResponseWriter, r *http
 		return
 	}
 	if _, synced := contactSyncSuccessfulJob.Load(s); !synced {
-		writeJSON(w, http.StatusOK, map[string]any{"data": []contactSyncCandidate{}})
+		writeJSON(w, http.StatusOK, map[string]any{"data": []contactSyncCandidate{}, "has_successful_sync": false})
 		return
 	}
 	var employees []DirectoryEmployee
@@ -30,12 +30,13 @@ func (s *Server) handleAdminContactSyncCandidates(w http.ResponseWriter, r *http
 	}
 	visibleAt, failed, syncOK := contactSyncVisibility(s)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"data": buildContactSyncCandidates(employees, admins, keysByOwner, visibleAt, failed, syncOK),
+		"has_successful_sync": true,
+		"data":                buildContactSyncCandidates(employees, admins, keysByOwner, visibleAt, failed, syncOK),
 	})
 }
 
 func contactSyncVisibility(s *Server) (time.Time, int, bool) {
-	value, ok := contactSyncJobs.Load(s)
+	value, ok := contactSyncSuccessfulJob.Load(s)
 	if !ok {
 		return time.Time{}, 0, false
 	}

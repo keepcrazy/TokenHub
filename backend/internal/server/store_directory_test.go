@@ -146,7 +146,7 @@ func TestBindDirectoryProjectRejectsUnboundEmployee(t *testing.T) {
 	}
 }
 
-func TestLinkDirectoryEmployeeReplacesPreviousMappingAtomically(t *testing.T) {
+func TestLinkDirectoryEmployeePreservesPreviousMappingOnConflict(t *testing.T) {
 	db, store := newDirectoryTestStore(t)
 	firstAssigned := time.Now().UTC().Add(-time.Hour)
 	if err := db.Create(&AdminUser{ID: "admin-link", Username: "link-user", Name: "Linked", Email: "link@example.test", Role: "user", Status: StatusActive}).Error; err != nil {
@@ -158,8 +158,8 @@ func TestLinkDirectoryEmployeeReplacesPreviousMappingAtomically(t *testing.T) {
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := store.linkDirectoryEmployee(context.Background(), "union-new", "admin-link"); err != nil {
-		t.Fatal(err)
+	if err := store.linkDirectoryEmployee(context.Background(), "union-new", "admin-link"); AsHTTPError(err).Code != "directory_account_already_bound" {
+		t.Fatalf("expected prior mapping conflict, got %v", err)
 	}
 	var oldRow, newRow DirectoryEmployee
 	if err := db.First(&oldRow, "id = ?", "dir-old").Error; err != nil {
@@ -168,11 +168,11 @@ func TestLinkDirectoryEmployeeReplacesPreviousMappingAtomically(t *testing.T) {
 	if err := db.First(&newRow, "id = ?", "dir-new").Error; err != nil {
 		t.Fatal(err)
 	}
-	if oldRow.AdminUserID != "" || oldRow.AssignedAt != nil {
-		t.Fatalf("old mapping retained: %+v", oldRow)
+	if oldRow.AdminUserID != "admin-link" || oldRow.AssignedAt == nil || !oldRow.AssignedAt.Equal(firstAssigned) {
+		t.Fatalf("old mapping changed: %+v", oldRow)
 	}
-	if newRow.AdminUserID != "admin-link" || newRow.AssignedAt == nil {
-		t.Fatalf("new mapping missing: %+v", newRow)
+	if newRow.AdminUserID != "" || newRow.AssignedAt != nil {
+		t.Fatalf("new mapping changed on conflict: %+v", newRow)
 	}
 	var count int64
 	if err := db.Model(&DirectoryEmployee{}).Count(&count).Error; err != nil || count != 2 {

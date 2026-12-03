@@ -397,8 +397,13 @@ func updateAdminUser(db *gorm.DB, id string, patch AdminUser, password string) (
 	if patch.Role != "" {
 		user.Role = patch.Role
 	}
-	user.TeamID = patch.TeamID
-	user.TeamIDs = normalizedTeamIDs(patch.TeamID, patch.TeamIDs)
+	// A nil TeamIDs slice means the caller said nothing about teams; keep the
+	// current assignment instead of silently clearing it. An explicit empty
+	// slice still clears.
+	if patch.TeamIDs != nil || patch.TeamID != "" {
+		user.TeamID = patch.TeamID
+		user.TeamIDs = normalizedTeamIDs(patch.TeamID, patch.TeamIDs)
+	}
 	if patch.Status != "" {
 		user.Status = patch.Status
 	}
@@ -423,7 +428,37 @@ func updateAdminUser(db *gorm.DB, id string, patch AdminUser, password string) (
 			return AdminUser{}, err
 		}
 	}
+	// Keep the contact-sync snapshot consistent with the account it produced:
+	// the directory row shows the same username and email, and once a new
+	// password is set the old temporary one must not survive anywhere.
+	if err := syncDirectoryAccountIdentity(db, user, password != ""); err != nil {
+		return AdminUser{}, err
+	}
 	return publicAdminUser(user), nil
+}
+
+// syncDirectoryAccountIdentity mirrors an account edit onto the directory row
+// that created it. Accounts without a directory row are left alone.
+func syncDirectoryAccountIdentity(db *gorm.DB, user AdminUser, passwordReset bool) error {
+	var employee DirectoryEmployee
+	err := db.Where("admin_user_id = ?", user.ID).First(&employee).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	updates := map[string]any{
+		"username":   user.Username,
+		"email":      user.Email,
+		"updated_at": time.Now().UTC(),
+	}
+	if passwordReset {
+		updates["initial_password"] = ""
+	}
+	return db.Model(&DirectoryEmployee{}).
+		Where("id = ? AND admin_user_id = ?", employee.ID, user.ID).
+		Updates(updates).Error
 }
 
 func (s *GormStore) DeleteAdminUser(id string) error {

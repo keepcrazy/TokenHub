@@ -20,6 +20,12 @@ type directorySourceMetadata struct {
 }
 
 func (s *GormStore) upsertDirectorySnapshot(ctx context.Context, snapshot feishuSnapshot) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if snapshot.FailedDepartments > 0 || snapshot.Error != "" {
+		return fmt.Errorf("refuse incomplete directory snapshot: %s", snapshot.Error)
+	}
 	now := time.Now().UTC()
 	rows := make([]DirectoryEmployee, 0, len(snapshot.Employees))
 	for _, unionID := range snapshot.sortedEmployeeIDs() {

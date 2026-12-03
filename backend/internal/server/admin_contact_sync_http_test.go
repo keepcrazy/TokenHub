@@ -46,9 +46,18 @@ func TestContactSyncCandidatesAreEmptyUntilSuccessfulSync(t *testing.T) {
 	if err := db.First(&retained, "id = ?", employee.ID).Error; err != nil {
 		t.Fatalf("pre-sync row was deleted: %v", err)
 	}
-	contactSyncSuccessfulJob.Store(server, &contactSyncJob{Status: "succeeded", StartedAt: time.Now().UTC()})
-	if rows := requestCandidates(); len(rows) != 1 || rows[0].State != "new" {
-		t.Fatalf("post-sync candidates = %+v, want one new row", rows)
+	started := time.Now().UTC()
+	if err := db.Model(&employee).Update("last_seen_at", started.Add(time.Second)).Error; err != nil {
+		t.Fatal(err)
+	}
+	contactSyncSuccessfulJob.Store(server, &contactSyncJob{Status: "succeeded", StartedAt: started})
+	rows := requestCandidates()
+	states := make(map[string]int)
+	for _, row := range rows {
+		states[row.State]++
+	}
+	if len(rows) != 2 || states["new"] != 1 || states["unseen"] != 1 {
+		t.Fatalf("post-sync candidates = %+v, want new employee and unseen admin", rows)
 	}
 }
 

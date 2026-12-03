@@ -18,7 +18,7 @@ func TestContactSyncRunWithoutCredentialsFailsWithoutFeishuRequest(t *testing.T)
 		t.Fatal(err)
 	}
 	if job.Status != "running" || job.ID == "" {
-		t.Fatalf("run response = %+v", job)
+		t.Fatalf("run response status = %q id = %q", job.Status, job.ID)
 	}
 	deadline := time.Now().Add(time.Second)
 	for time.Now().Before(deadline) {
@@ -34,7 +34,7 @@ func TestContactSyncRunWithoutCredentialsFailsWithoutFeishuRequest(t *testing.T)
 				t.Fatalf("failure reason = %q", job.Error)
 			}
 			if job.Departments != 0 || job.Employees != 0 {
-				t.Fatalf("missing credentials unexpectedly fetched data: %+v", job)
+				t.Fatalf("missing credentials fetched data: departments=%d employees=%d", job.Departments, job.Employees)
 			}
 			return
 		}

@@ -92,16 +92,16 @@ func TestFeishuClientIsolatesDepartmentFailures(t *testing.T) {
 		case "/auth/v3/tenant_access_token/internal":
 			_, _ = w.Write([]byte(`{"code":0,"tenant_access_token":"token","expire":7200}`))
 		case "/contact/v3/departments/0/children":
-			_, _ = w.Write([]byte(`{"code":0,"data":{"items":[{"department_id":"bad"},{"department_id":"good"}]}}`))
+			_, _ = w.Write([]byte(`{"code":0,"data":{"items":[{"department_id":"bad"},{"department_id":"good"}],"has_more":false}}`))
 		case "/contact/v3/departments/bad/children":
 			http.Error(w, "failed", http.StatusBadRequest)
 		case "/contact/v3/departments/good/children":
-			_, _ = w.Write([]byte(`{"code":0,"data":{"items":[]}}`))
+			_, _ = w.Write([]byte(`{"code":0,"data":{"items":[],"has_more":false}}`))
 		case "/contact/v3/users/find_by_department":
 			if r.URL.Query().Get("department_id") == "good" {
-				_, _ = w.Write([]byte(`{"code":0,"data":{"items":[{"open_id":"open","union_id":"union","name":"Employee"}]}}`))
+				_, _ = w.Write([]byte(`{"code":0,"data":{"items":[{"open_id":"open","union_id":"union","name":"Employee"}],"has_more":false}}`))
 			} else {
-				_, _ = w.Write([]byte(`{"code":0,"data":{"items":[]}}`))
+				_, _ = w.Write([]byte(`{"code":0,"data":{"items":[],"has_more":false}}`))
 			}
 		default:
 			http.NotFound(w, r)
@@ -189,11 +189,11 @@ func TestFeishuClientConcurrencyIsBounded(t *testing.T) {
 			for i := range items {
 				items[i] = map[string]string{"department_id": fmt.Sprintf("d%d", i)}
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "data": map[string]any{"items": items}})
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "data": map[string]any{"items": items, "has_more": false}})
 		case strings.Contains(r.URL.Path, "/departments/"):
-			_, _ = w.Write([]byte(`{"code":0,"data":{"items":[]}}`))
+			_, _ = w.Write([]byte(`{"code":0,"data":{"items":[],"has_more":false}}`))
 		default:
-			_, _ = w.Write([]byte(`{"code":0,"data":{"items":[]}}`))
+			_, _ = w.Write([]byte(`{"code":0,"data":{"items":[],"has_more":false}}`))
 		}
 	}))
 	defer server.Close()
@@ -257,5 +257,113 @@ func TestFeishuStatusRetriesOnly429AndServerErrors(t *testing.T) {
 		if got := retryableFeishuStatus(status); got != want {
 			t.Errorf("retryableFeishuStatus(%d) = %t, want %t", status, got, want)
 		}
+	}
+}
+
+func TestFeishuClientRejectsMalformedSuccessPages(t *testing.T) {
+	for _, body := range []string{
+		`{"code":0,"data":{}}`,
+		`{"code":0,"data":{"has_more":false}}`,
+		`{"code":0,"data":{"items":[]}}`,
+		`{"code":0,"data":{"items":null,"has_more":false}}`,
+		`{"code":0,"data":{"items":{},"has_more":false}}`,
+		`{"code":0,"data":{"items":[],"has_more":null}}`,
+		`{"code":0,"data":{"items":[],"has_more":"false"}}`,
+		`{"data":{"items":[],"has_more":false}}`,
+		`{"code":null,"data":{"items":[],"has_more":false}}`,
+		`{"code":"0","data":{"items":[],"has_more":false}}`,
+	} {
+		t.Run(body, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(body)) }))
+			defer server.Close()
+			client := newFeishuClient("app", "secret")
+			client.baseURL = server.URL
+			client.http = server.Client()
+			client.token = "cached"
+			client.tokenExpires = time.Now().Add(time.Hour)
+			if _, err := client.listUsers(context.Background(), "dept"); err == nil {
+				t.Fatal("malformed user page accepted")
+			}
+			if _, err := client.listDepartments(context.Background(), "dept"); err == nil {
+				t.Fatal("malformed department page accepted")
+			}
+			snapshot := client.fetchSnapshot(context.Background())
+			if snapshot.FailedDepartments == 0 || snapshot.Error == "" {
+				t.Fatalf("malformed success treated as complete: %+v", snapshot)
+			}
+		})
+	}
+}
+
+func TestFeishuClientRejectsTokenCyclesAndPageOverflow(t *testing.T) {
+	for _, kind := range []string{"users", "departments"} {
+		for _, cycle := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/cycle=%t", kind, cycle), func(t *testing.T) {
+				calls := 0
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					calls++
+					token := fmt.Sprintf("page-%d", calls)
+					if cycle && calls == 3 {
+						token = "page-1"
+					}
+					_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "data": map[string]any{"items": []any{}, "has_more": true, "page_token": token}})
+				}))
+				defer server.Close()
+				client := newFeishuClient("app", "secret")
+				client.baseURL = server.URL
+				client.http = server.Client()
+				client.token = "cached"
+				client.tokenExpires = time.Now().Add(time.Hour)
+				var err error
+				if kind == "users" {
+					_, err = client.listUsers(context.Background(), "dept")
+				} else {
+					_, err = client.listDepartments(context.Background(), "dept")
+				}
+				if err == nil {
+					t.Fatal("unbounded pagination accepted")
+				}
+				want := feishuMaxPages
+				if cycle {
+					want = 3
+				}
+				if calls != want {
+					t.Fatalf("requests=%d want=%d error=%v", calls, want, err)
+				}
+			})
+		}
+	}
+}
+
+func TestFeishuClientAcceptsExplicitEmptySnapshot(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"code":0,"data":{"items":[],"has_more":false}}`))
+	}))
+	defer server.Close()
+	client := newFeishuClient("app", "secret")
+	client.baseURL = server.URL
+	client.http = server.Client()
+	client.token = "cached"
+	client.tokenExpires = time.Now().Add(time.Hour)
+	snapshot := client.fetchSnapshot(context.Background())
+	if snapshot.FailedDepartments != 0 || snapshot.Error != "" || len(snapshot.Employees) != 0 {
+		t.Fatalf("valid empty snapshot rejected: %+v", snapshot)
+	}
+}
+
+func TestFeishuTenantTokenRequiresExplicitCode(t *testing.T) {
+	for _, code := range []string{"", `"code":null,`, `"code":"0",`} {
+		t.Run(code, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = fmt.Fprintf(w, `{%s"tenant_access_token":"token","expire":7200}`, code)
+			}))
+			defer server.Close()
+			client := newFeishuClient("app", "secret")
+			client.baseURL = server.URL
+			client.http = server.Client()
+			if _, err := client.tenantAccessToken(context.Background()); err == nil {
+				t.Fatal("token without explicit integer code accepted")
+			}
+		})
 	}
 }

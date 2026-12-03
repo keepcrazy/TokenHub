@@ -6,7 +6,7 @@ import (
 )
 
 func (s *Server) handleAdminContactSyncLink(w http.ResponseWriter, r *http.Request) {
-	actor, ok := s.requireAdmin(w, r, "identity", r.Method)
+	actor, ok := s.requireContactSyncAdmin(w, r)
 	if !ok {
 		return
 	}

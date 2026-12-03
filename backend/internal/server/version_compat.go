@@ -21,14 +21,14 @@ type CompatibilityManifest struct {
 // CurrentCompatibilityManifest is this release's declaration. This release
 // requires all registered expansions, including version 10's persistent OAuth
 // tables, version 11's Responses image continuations, version 12's directory
-// employee table. Startup applies these
-// additive tables before admitting requests; historical releases keep their
-// existing compatibility declarations.
+// employee table and version 13's persisted contact sync state. Startup applies
+// these additive tables before admitting requests; historical releases keep
+// their existing compatibility declarations.
 func CurrentCompatibilityManifest() CompatibilityManifest {
 	return CompatibilityManifest{
-		TargetVersion: 12,
-		MinCompatible: 12,
-		MaxCompatible: 12,
+		TargetVersion: 13,
+		MinCompatible: 13,
+		MaxCompatible: 13,
 	}
 }
 

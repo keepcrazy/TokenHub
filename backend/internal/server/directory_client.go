@@ -19,6 +19,7 @@ import (
 const (
 	feishuAPIBaseURL       = "https://open.feishu.cn/open-apis"
 	feishuPageSize         = 50
+	feishuMaxPages         = 1000
 	feishuMaxConcurrency   = 8
 	feishuMaxRetries       = 3
 	feishuRequestTimeout   = 30 * time.Second
@@ -78,10 +79,11 @@ type feishuSnapshot struct {
 	Departments       map[string]feishuDepartment
 	Employees         map[string]feishuEmployeeSnapshot // keyed by union_id
 	FailedDepartments int
+	Error             string
 }
 
 type feishuEnvelope[T any] struct {
-	Code int    `json:"code"`
+	Code *int   `json:"code"`
 	Msg  string `json:"msg"`
 	Data T      `json:"data"`
 }
@@ -92,8 +94,32 @@ type feishuPage[T any] struct {
 	PageToken string `json:"page_token"`
 }
 
+// UnmarshalJSON distinguishes explicit empty pages from missing or malformed data.
+func (p *feishuPage[T]) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		Items     json.RawMessage `json:"items"`
+		HasMore   *bool           `json:"has_more"`
+		PageToken string          `json:"page_token"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	items := bytes.TrimSpace(raw.Items)
+	if len(items) == 0 || items[0] != '[' {
+		return errors.New("Feishu page items must be an explicit array")
+	}
+	if raw.HasMore == nil {
+		return errors.New("Feishu page has_more must be an explicit boolean")
+	}
+	if err := json.Unmarshal(items, &p.Items); err != nil {
+		return err
+	}
+	p.HasMore, p.PageToken = *raw.HasMore, raw.PageToken
+	return nil
+}
+
 type feishuTokenResponse struct {
-	Code              int    `json:"code"`
+	Code              *int   `json:"code"`
 	Msg               string `json:"msg"`
 	TenantAccessToken string `json:"tenant_access_token"`
 	Expire            int64  `json:"expire"`
@@ -137,8 +163,11 @@ func (c *feishuClient) tenantAccessToken(ctx context.Context) (string, error) {
 	if err := decodeFeishuResponse(resp, &result); err != nil {
 		return "", err
 	}
-	if result.Code != 0 {
-		return "", fmt.Errorf("Feishu tenant token error %d: %s", result.Code, result.Msg)
+	if result.Code == nil {
+		return "", errors.New("Feishu tenant token response is missing code")
+	}
+	if *result.Code != 0 {
+		return "", fmt.Errorf("Feishu tenant token error %d: %s", *result.Code, result.Msg)
 	}
 	if result.TenantAccessToken == "" || result.Expire <= 0 {
 		return "", errors.New("Feishu tenant token response is incomplete")
@@ -151,7 +180,8 @@ func (c *feishuClient) tenantAccessToken(ctx context.Context) (string, error) {
 func (c *feishuClient) listDepartments(ctx context.Context, parentID string) ([]feishuDepartment, error) {
 	var out []feishuDepartment
 	pageToken := ""
-	for {
+	seenTokens := map[string]bool{}
+	for pageNumber := 0; pageNumber < feishuMaxPages; pageNumber++ {
 		query := url.Values{
 			"department_id_type": {"department_id"},
 			"page_size":          {strconv.Itoa(feishuPageSize)},
@@ -168,17 +198,20 @@ func (c *feishuClient) listDepartments(ctx context.Context, parentID string) ([]
 		if !page.HasMore {
 			return out, nil
 		}
-		if page.PageToken == "" || page.PageToken == pageToken {
+		if page.PageToken == "" || seenTokens[page.PageToken] {
 			return nil, errors.New("Feishu department pagination returned an invalid page token")
 		}
+		seenTokens[page.PageToken] = true
 		pageToken = page.PageToken
 	}
+	return nil, fmt.Errorf("Feishu pagination exceeded %d pages", feishuMaxPages)
 }
 
 func (c *feishuClient) listUsers(ctx context.Context, departmentID string) ([]feishuUser, error) {
 	var out []feishuUser
 	pageToken := ""
-	for {
+	seenTokens := map[string]bool{}
+	for pageNumber := 0; pageNumber < feishuMaxPages; pageNumber++ {
 		query := url.Values{
 			"department_id":      {departmentID},
 			"department_id_type": {"department_id"},
@@ -196,11 +229,13 @@ func (c *feishuClient) listUsers(ctx context.Context, departmentID string) ([]fe
 		if !page.HasMore {
 			return out, nil
 		}
-		if page.PageToken == "" || page.PageToken == pageToken {
+		if page.PageToken == "" || seenTokens[page.PageToken] {
 			return nil, errors.New("Feishu user pagination returned an invalid page token")
 		}
+		seenTokens[page.PageToken] = true
 		pageToken = page.PageToken
 	}
+	return nil, fmt.Errorf("Feishu pagination exceeded %d pages", feishuMaxPages)
 }
 
 func (c *feishuClient) get(ctx context.Context, path string, query url.Values, target any) error {
@@ -234,8 +269,11 @@ func (c *feishuClient) get(ctx context.Context, path string, query url.Values, t
 		if err != nil {
 			return err
 		}
-		if result.Code != 0 {
-			return fmt.Errorf("Feishu API error %d: %s", result.Code, result.Msg)
+		if result.Code == nil {
+			return errors.New("Feishu API response is missing code")
+		}
+		if *result.Code != 0 {
+			return fmt.Errorf("Feishu API error %d: %s", *result.Code, result.Msg)
 		}
 		if len(result.Data) == 0 || string(result.Data) == "null" {
 			return errors.New("Feishu API response is missing data")
@@ -340,12 +378,12 @@ func (c *feishuClient) fetchSnapshot(ctx context.Context) feishuSnapshot {
 		frontier = frontier[:0]
 		for result := range results {
 			if result.err != nil {
-				snapshot.FailedDepartments++
+				snapshot.addFailure(fmt.Errorf("list child departments for %q: %w", result.parentID, result.err))
 				continue
 			}
 			for _, department := range result.children {
 				if department.ID == "" {
-					snapshot.FailedDepartments++
+					snapshot.addFailure(fmt.Errorf("department under %q is missing department_id", result.parentID))
 					continue
 				}
 				if _, exists := snapshot.Departments[department.ID]; exists {
@@ -391,12 +429,12 @@ func (c *feishuClient) fetchSnapshot(ctx context.Context) feishuSnapshot {
 	close(userResults)
 	for result := range userResults {
 		if result.err != nil {
-			snapshot.FailedDepartments++
+			snapshot.addFailure(fmt.Errorf("list users for department %q: %w", result.departmentID, result.err))
 			continue
 		}
 		for _, user := range result.users {
 			if user.OpenID == "" || user.UnionID == "" {
-				snapshot.FailedDepartments++
+				snapshot.addFailure(fmt.Errorf("employee in department %q is missing open_id or union_id", result.departmentID))
 				continue
 			}
 			entry := snapshot.Employees[user.UnionID]
@@ -412,6 +450,13 @@ func (c *feishuClient) fetchSnapshot(ctx context.Context) feishuSnapshot {
 		snapshot.Employees[id] = employee
 	}
 	return snapshot
+}
+
+func (s *feishuSnapshot) addFailure(err error) {
+	s.FailedDepartments++
+	if s.Error == "" {
+		s.Error = err.Error()
+	}
 }
 
 func containsFeishuString(values []string, value string) bool {

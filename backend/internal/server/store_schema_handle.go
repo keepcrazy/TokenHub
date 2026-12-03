@@ -162,6 +162,16 @@ func SchemaMigrationRegistry() []dbschema.Migration {
 			StatementBudget:  8,
 			ChecksumOverride: "tokenhub-schema-directory-employees-v1",
 		},
+		{
+			// Persists the contact sync job state so a restart reports the last
+			// run instead of forgetting it, and so an empty snapshot survives a
+			// restart until an operator confirms it.
+			Version:          13,
+			Name:             "add-directory-sync-state",
+			Go:               addDirectorySyncState,
+			StatementBudget:  2,
+			ChecksumOverride: "tokenhub-schema-directory-sync-state-v1",
+		},
 	}
 }
 

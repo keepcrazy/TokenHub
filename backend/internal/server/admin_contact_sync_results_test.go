@@ -87,8 +87,8 @@ func TestProvisionReturnsPerItemResultsAndKeepsPlaintextOutOfAudit(t *testing.T)
 		t.Fatalf("provision status=%d body=%s", response.Code, response.Body.String())
 	}
 	var payload struct {
-		Success int                       `json:"success"`
-		Failed  int                       `json:"failed"`
+		Success int                        `json:"success"`
+		Failed  int                        `json:"failed"`
 		Results []directoryProvisionResult `json:"results"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {

@@ -47,7 +47,7 @@ func TestProvisionEndpointCreatesAccountWithoutIssuingKey(t *testing.T) {
 	}
 }
 
-func TestProvisionEndpointRejectsProjectOutsideActorScope(t *testing.T) {
+func TestProvisionEndpointRejectsTeamLeaderForEveryProject(t *testing.T) {
 	store := NewMemoryStore()
 	store.CreateResource("teams", AdminResource{ID: "team_scope_a", Name: "Team A", Status: StatusActive})
 	store.CreateResource("teams", AdminResource{ID: "team_scope_b", Name: "Team B", Status: StatusActive})
@@ -67,34 +67,22 @@ func TestProvisionEndpointRejectsProjectOutsideActorScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	app := NewWithConfig(store, Config{FeishuEmailDomain: "suijin.com"}).Handler()
-	provision := func(project Project, externalID string) int {
-		t.Helper()
-		body := strings.NewReader(`{"external_ids":["` + externalID + `"],"project_id":"` + project.ID + `"}`)
+	for _, test := range []struct {
+		project    Project
+		externalID string
+	}{{own, "union_scope_a"}, {foreign, "union_scope_b"}} {
+		body := strings.NewReader(`{"external_ids":["` + test.externalID + `"],"project_id":"` + test.project.ID + `"}`)
 		request := httptest.NewRequest(http.MethodPost, "/api/admin/contact-sync/provision", body)
 		request.Header.Set("Authorization", "Bearer "+session.Token)
 		request.Header.Set("Content-Type", "application/json")
 		response := httptest.NewRecorder()
 		app.ServeHTTP(response, request)
-		if response.Code != http.StatusOK {
-			t.Fatalf("provision status = %d: %s", response.Code, response.Body.String())
+		if response.Code != http.StatusForbidden || !strings.Contains(response.Body.String(), "admin_forbidden") {
+			t.Fatalf("team leader provision status=%d body=%s", response.Code, response.Body.String())
 		}
-		var payload struct {
-			Success int                        `json:"success"`
-			Failed  int                        `json:"failed"`
-			Results []directoryProvisionResult `json:"results"`
-		}
-		if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
-			t.Fatal(err)
-		}
-		if payload.Failed > 0 && !strings.Contains(payload.Results[0].Error, "Project is not available for this user") {
-			t.Fatalf("foreign project error = %q", payload.Results[0].Error)
-		}
-		return payload.Success
 	}
-	if got := provision(foreign, "union_scope_b"); got != 0 {
-		t.Fatalf("team leader provisioned %d accounts into a foreign project", got)
-	}
-	if got := provision(own, "union_scope_a"); got != 1 {
-		t.Fatalf("team leader provisioned %d accounts into its own project", got)
+	var bound int64
+	if err := store.db.Model(&DirectoryEmployee{}).Where("admin_user_id <> ''").Count(&bound).Error; err != nil || bound != 0 {
+		t.Fatalf("forbidden provisioning changed bindings: count=%d err=%v", bound, err)
 	}
 }

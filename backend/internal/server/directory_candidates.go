@@ -26,7 +26,7 @@ func buildContactSyncCandidates(employees []DirectoryEmployee, admins []AdminUse
 	mappedUserIDs := make(map[string]bool)
 	for i := range employees {
 		employee := employees[i]
-		// ponytail: latest run is memory-only; after restart preserve rows and suppress departures until a fresh successful sync.
+		// Only the last committed complete snapshot determines employee visibility.
 		isVisible := !syncOK || failed > 0 || !employee.LastSeenAt.Before(visibleAt)
 		candidate := contactSyncCandidate{Employee: &employee}
 		if employee.AdminUserID != "" {

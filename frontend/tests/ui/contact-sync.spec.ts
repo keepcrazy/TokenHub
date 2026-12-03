@@ -23,21 +23,26 @@ function setup(api: MockAPI) {
   api.respond("GET", "/api/admin/contact-sync/candidates", { data: [departed, unseen] });
   api.respond("GET", "/api/admin/api-keys", { data: [key] });
   api.respond("GET", "/api/admin/resources/teams", { data: [] });
-  api.respond("PATCH", `/api/admin/api-keys/${key.id}`, { status: "disabled", json: { ...key, status: "disabled" } });
-  api.respond("PATCH", "/api/admin/users/user_departed", { data: { ...departed.admin_user, status: "disabled" } });
+  api.respond("GET", "/api/admin/contact-sync/status", { status: "idle" });
+  api.respond("POST", "/api/admin/contact-sync/deactivate", { success: true });
 }
 
-test("contact-sync shows departed disposition only and disables keys before the account", async ({ page, api }, testInfo) => {
+test("contact-sync shows departed disposition and disables account and keys atomically", async ({ page, api }, testInfo) => {
   setup(api);
   await page.goto("/contact-sync");
-  await page.getByRole("button", { name: "通讯录不可见" }).click();
+  await page.getByRole("button", { name: "不在通讯录中" }).click();
 
   const unseenRow = page.getByRole("row").filter({ hasText: unseen.admin_user.name });
   await expect(unseenRow).toBeVisible();
+  await expect(unseenRow.getByRole("button", { name: "人工认领" })).toBeHidden();
+  await capture(page, testInfo, page.locator(".contact-sync-view"), "contact-sync-unified-actions", "不在通讯录中行统一显示更多操作", "viewport");
+  await unseenRow.locator("summary").click();
   await expect(unseenRow.getByRole("button", { name: "人工认领" })).toBeVisible();
   await expect(unseenRow.getByRole("button", { name: "查看离职处置" })).toHaveCount(0);
 
   const departedRow = page.getByRole("row").filter({ hasText: departed.employee.name });
+  await expect(departedRow.getByRole("button", { name: "查看离职处置" })).toBeHidden();
+  await departedRow.locator("summary").click();
   await departedRow.getByRole("button", { name: "查看离职处置" }).click();
   const dialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "离职处置确认" }) });
   await expect(dialog).toContainText(key.name);
@@ -46,19 +51,16 @@ test("contact-sync shows departed disposition only and disables keys before the 
   await capture(page, testInfo, dialog, "contact-sync-departed-review", "确认前查看离职员工的 Key 与最后使用信息", "viewport");
 
   await dialog.getByRole("button", { name: "确认停用账号与 Key" }).click();
-  await expect.poll(() => api.calls.filter(call => call.method === "PATCH").map(call => call.path)).toEqual([
-    `/api/admin/api-keys/${key.id}`,
-    "/api/admin/users/user_departed",
+  await expect.poll(() => api.calls.filter(call => call.path.endsWith("/deactivate")).map(call => call.body)).toEqual([
+    { external_id: departed.employee.external_id, user_id: departed.admin_user.id },
   ]);
-  expect(api.calls.filter(call => call.method === "PATCH").map(call => call.body)).toEqual([
-    { status: "disabled" },
-    { status: "disabled" },
-  ]);
+  expect(api.calls.filter(call => call.method === "PATCH")).toEqual([]);
 });
 
 test("contact-sync runs using only synthetic API fixtures", async ({ page, api }, testInfo) => {
   let candidateLoads = 0;
   let statusReads = 0;
+  let started = false;
   const employee = { id: "employee_sync", external_id: "union_sync", name: "本地合成员工", employee_no: "SYN-SYNC", join_time: 3 };
   api.define("GET", "/api/admin/contact-sync/candidates", () => {
     candidateLoads += 1;
@@ -66,11 +68,12 @@ test("contact-sync runs using only synthetic API fixtures", async ({ page, api }
   });
   api.respond("GET", "/api/admin/api-keys", { data: [] });
   api.respond("GET", "/api/admin/resources/teams", { data: [] });
-  api.define("POST", "/api/admin/contact-sync/run", () => ({
-    status: 202,
-    json: { job_id: "synthetic-sync-1", status: "running", departments: 0, employees: 0, failed_departments: 0 },
-  }));
+  api.define("POST", "/api/admin/contact-sync/run", () => {
+    started = true;
+    return { status: 202, json: { job_id: "synthetic-sync-1", status: "running", departments: 0, employees: 0, failed_departments: 0 } };
+  });
   api.define("GET", "/api/admin/contact-sync/status", () => {
+    if (!started) return { json: { status: "idle" } };
     statusReads += 1;
     return { json: statusReads === 1
       ? { job_id: "synthetic-sync-1", status: "running", departments: 2, employees: 1, failed_departments: 0 }
@@ -80,10 +83,13 @@ test("contact-sync runs using only synthetic API fixtures", async ({ page, api }
   await page.goto("/contact-sync");
   for (const width of [375, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
+    await expect(page.getByRole("heading", { name: "通讯录同步", exact: true })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`contact-sync-${width}.png`), animations: "disabled" });
     const pageWidth = await page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth }));
     expect(pageWidth.document).toBeLessThanOrEqual(pageWidth.viewport);
     if (width === 375) {
-      const targetHeights = await page.locator(".contact-sync-view > .toolbar .button").evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().height));
+      const targetHeights = await page.locator(".contact-sync-toolbar .button, .contact-sync-tab").evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().height));
+      expect(targetHeights.length).toBeGreaterThan(0);
       expect(targetHeights.every((height) => height >= 44)).toBe(true);
     }
   }
@@ -102,17 +108,50 @@ test("contact-sync runs using only synthetic API fixtures", async ({ page, api }
   api.assertClean();
 });
 
+test("contact-sync restores an empty snapshot and requires explicit confirmation", async ({ page, api }, testInfo) => {
+  let confirmed = false;
+  api.define("GET", "/api/admin/contact-sync/candidates", () => ({ json: { data: [departed], has_successful_sync: true } }));
+  api.respond("GET", "/api/admin/contact-sync/status", { status: "awaiting_empty_confirmation", job_id: "empty-synthetic", employees: 0 });
+  api.respond("GET", "/api/admin/api-keys", { data: [key] });
+  api.respond("GET", "/api/admin/resources/teams", { data: [] });
+  api.define("POST", "/api/admin/contact-sync/run", request => {
+    expect(request.body).toEqual({ confirm_empty_job_id: "empty-synthetic" });
+    confirmed = true;
+    return { json: { status: "succeeded", job_id: "empty-synthetic", employees: 0, failed_departments: 0 } };
+  });
+  await page.goto("/contact-sync");
+  await expect(page.getByRole("button", { name: "不在通讯录中 (1)", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "审查空通讯录" }).click();
+  const dialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "确认空通讯录" }) });
+  await expect(dialog).toContainText("已有员工可能全部被标记为离职");
+  await capture(page, testInfo, dialog, "contact-sync-empty-confirmation", "空通讯录需要确认后才能改变离职判断基准", "viewport");
+  expect(confirmed).toBe(false);
+  await dialog.getByRole("button", { name: "取消", exact: true }).click();
+  await page.setViewportSize({ width: 375, height: 900 });
+  await page.getByRole("button", { name: "审查空通讯录" }).click();
+  await expect(dialog).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await capture(page, testInfo, dialog, "contact-sync-empty-confirmation-mobile", "移动端空通讯录确认", "viewport");
+  await dialog.getByRole("button", { name: "确认采用空通讯录" }).click();
+  await expect(dialog).toBeHidden();
+  expect(confirmed).toBe(true);
+  expect(api.calls.filter(call => call.path.endsWith("/run"))).toHaveLength(1);
+  api.assertClean();
+});
+
 test("contact-sync lets an unseen account claim a different-name directory employee", async ({ page, api }, testInfo) => {
   const employee = { id: "employee_huang_rong", external_id: "union_huang_rong", name: "黄容", employee_no: "SYN-HR" };
   const account = { state: "unseen", key_count: 0, admin_user: { ...user, id: "user_huang_rong", username: "synthetic.huang", name: "黄蓉" } };
   api.respond("GET", "/api/admin/contact-sync/candidates", { data: [{ state: "new", key_count: 0, employee }, account] });
   api.respond("GET", "/api/admin/api-keys", { data: [] });
   api.respond("GET", "/api/admin/resources/teams", { data: [] });
+  api.respond("GET", "/api/admin/contact-sync/status", { status: "idle" });
   api.respond("POST", "/api/admin/contact-sync/reconcile", { data: { success: true, external_id: employee.external_id, admin_user_id: account.admin_user.id } });
 
   await page.goto("/contact-sync");
-  await page.getByRole("button", { name: "通讯录不可见" }).click();
+  await page.getByRole("button", { name: "不在通讯录中" }).click();
   const unseenRow = page.getByRole("row").filter({ hasText: account.admin_user.name });
+  await unseenRow.locator("summary").click();
   await unseenRow.getByRole("button", { name: "人工认领" }).click();
   const dialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "人工认领通讯录员工" }) });
   await expect(dialog).toContainText(account.admin_user.username);
@@ -130,16 +169,29 @@ test("contact-sync reissues a Key for an already matched employee", async ({ pag
   api.respond("GET", "/api/admin/contact-sync/candidates", { data: [{ state: "matched", key_count: 0, employee }] });
   api.respond("GET", "/api/admin/api-keys", { data: [] });
   api.respond("GET", "/api/admin/resources/teams", { data: [] });
+  api.respond("GET", "/api/admin/contact-sync/status", { status: "idle" });
   api.define("POST", "/api/admin/contact-sync/issue-key", request => {
     expect(request.body).toEqual({ external_id: employee.external_id, project_id: project.id });
     return { status: 201, json: { id: "key_matched", api_key: "thk_synthetic_matched_key_123456789012", name: employee.name, project_id: project.id, owner_user_id: employee.admin_user_id, plain_text_visible_once: true } };
   });
 
   await page.goto("/contact-sync");
-  await page.getByRole("button", { name: "已存在" }).click();
+  await page.getByRole("button", { name: "已有关联账号" }).click();
   const row = page.getByRole("row").filter({ hasText: employee.name });
-  await capture(page, testInfo, row, "contact-sync-matched-row", "已绑定员工行提供绑定项目与发放 Key 入口", "viewport");
+  await expect(row.getByRole("button", { name: "绑定项目" })).toBeHidden();
+  await expect(row.getByRole("button", { name: "发放 Key" })).toBeHidden();
+  await capture(page, testInfo, row, "contact-sync-matched-row", "已绑定员工行仅显示更多操作入口", "viewport");
+  const more = row.locator("summary");
+  await more.focus();
+  await page.keyboard.press("Enter");
+  await expect(row.getByRole("button", { name: "绑定项目" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(more).toBeFocused();
+  await expect(row.getByRole("button", { name: "发放 Key" })).toBeHidden();
+  await more.click();
+  await capture(page, testInfo, row, "contact-sync-more-actions", "更多操作展开后保留项目绑定与补发 Key", "viewport");
   await row.getByRole("button", { name: "发放 Key" }).click();
+  await expect(row.locator("details")).not.toHaveAttribute("open");
   const dialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "发放 Key" }) });
   await expect(dialog.getByRole("combobox", { name: "发放项目" })).toHaveValue(project.id);
   await capture(page, testInfo, dialog, "contact-sync-issue-key", "建号后仍可为已绑定员工补发 Key", "viewport");
@@ -157,6 +209,7 @@ test("contact-sync provisions a selected employee and displays the issued key on
   api.respond("GET", "/api/admin/contact-sync/candidates", { data: [{ state: "new", key_count: 0, employee }] });
   api.respond("GET", "/api/admin/api-keys", { data: [] });
   api.respond("GET", "/api/admin/resources/teams", { data: [{ id: "team_ui", name: "UI Review Team" }] });
+  api.respond("GET", "/api/admin/contact-sync/status", { status: "idle" });
   api.respond("POST", "/api/admin/contact-sync/provision-preview", { data: [{ external_id: employee.external_id, name: employee.name, username: "synthetic.new", email: "synthetic@suijin.com", password: "Synthetic@123" }] });
   api.respond("POST", "/api/admin/contact-sync/provision", {
     success: 1, failed: 0,
@@ -187,4 +240,25 @@ test("contact-sync provisions a selected employee and displays the issued key on
     ["/api/admin/contact-sync/provision", { external_ids: [employee.external_id], project_id: project.id, overrides: { [employee.external_id]: { username: "synthetic.new", email: "synthetic@suijin.com", password: "Synthetic@123", project_id: project.id } } }],
     ["/api/admin/contact-sync/issue-key", { external_id: employee.external_id, project_id: project.id }],
   ]);
+});
+
+
+test("contact-sync keeps search visible and preserves queries across categories", async ({ page, api }, testInfo) => {
+  setup(api);
+  await page.goto("/contact-sync");
+  const search = page.getByRole("textbox", { name: "搜索员工或账号" });
+  await search.fill("synthetic.unseen");
+  for (const name of ["已有关联账号", "不在通讯录中"]) {
+    await page.getByRole("button", { name, exact: true }).click();
+    await expect(search).toBeVisible();
+    await expect(search).toHaveValue("synthetic.unseen");
+  }
+  await expect(page.getByRole("row").filter({ hasText: unseen.admin_user.name })).toBeVisible();
+  await search.fill("no-such-account");
+  await expect(page.getByText("当前分类下无匹配记录")).toBeVisible();
+  await capture(page, testInfo, page.locator(".contact-sync-view"), "contact-sync-search-empty", "三个分类共用搜索框，无结果时可清空搜索", "viewport");
+  await page.getByRole("button", { name: "清空搜索", exact: true }).click();
+  await expect(search).toHaveValue("");
+  await expect(page.getByRole("row").filter({ hasText: unseen.admin_user.name })).toBeVisible();
+  api.assertClean();
 });

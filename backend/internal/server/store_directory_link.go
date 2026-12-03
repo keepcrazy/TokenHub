@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"gorm.io/gorm"
@@ -23,14 +22,19 @@ func (s *GormStore) linkDirectoryEmployee(ctx context.Context, externalID, userI
 		if employee.AdminUserID == user.ID {
 			return nil
 		}
-		if err := tx.Model(&DirectoryEmployee{}).
-			Where("admin_user_id = ? AND id <> ?", user.ID, employee.ID).
-			Updates(map[string]any{"admin_user_id": "", "assigned_at": nil}).Error; err != nil {
-			return fmt.Errorf("clear previous directory mapping: %w", err)
+		if employee.AdminUserID != "" {
+			return NewHTTPError(409, "directory_employee_already_bound", "Directory employee is already bound to another account")
+		}
+		var mappings int64
+		if err := tx.Model(&DirectoryEmployee{}).Where("admin_user_id = ? AND id <> ?", user.ID, employee.ID).Count(&mappings).Error; err != nil {
+			return err
+		}
+		if mappings != 0 {
+			return NewHTTPError(409, "directory_account_already_bound", "Account is already bound; explicitly confirm its previous mapping through reconciliation")
 		}
 		now := time.Now().UTC()
 		result := tx.Model(&DirectoryEmployee{}).
-			Where("id = ?", employee.ID).
+			Where("id = ? AND admin_user_id = ''", employee.ID).
 			Updates(map[string]any{"admin_user_id": user.ID, "assigned_at": now, "updated_at": now})
 		if result.Error != nil {
 			return result.Error

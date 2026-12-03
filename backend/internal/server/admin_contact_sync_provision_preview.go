@@ -14,7 +14,7 @@ type directoryProvisionPreview struct {
 }
 
 func (s *Server) handleAdminContactSyncProvisionPreview(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireAdmin(w, r, "identity", r.Method); !ok {
+	if _, ok := s.requireContactSyncAdmin(w, r); !ok {
 		return
 	}
 	var request struct {
