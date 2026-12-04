@@ -76,6 +76,8 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		err = runRepair(ctx, args[1:], config, stdout, stderr)
 	case "contract":
 		err = runContract(ctx, args[1:], config, stdout, stderr)
+	case "migrate-data":
+		err = runMigrateData(ctx, args[1:], stdout, stderr)
 	case "help", "-h", "--help":
 		usage(stdout)
 		return 0
@@ -418,6 +420,10 @@ commands:
   contract [--dry-run]
             [--backup-reference <ref>]
             [--maintenance]   execute contract migrations with preflight
+  migrate-data --source <sqlite> --target <postgres>
+            --backup-reference <ref>
+            [--expect-rows <n>] [--dry-run]
+                              stream business rows into an empty PostgreSQL target
 
 database: resolved from TOKENHUB_DATABASE_URL (or the default SQLite path)`)
 }

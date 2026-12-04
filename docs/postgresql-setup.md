@@ -165,7 +165,17 @@ pg_restore -h localhost -U tokenhub -d tokenhub -c tokenhub_backup_20260721.dump
 
 ### Automated Backups (Cron)
 
-Create a backup script at `/usr/local/bin/backup-tokenhub.sh`:
+TokenHub ships a backup script for the Docker Compose deployment:
+`deploy/tokenhub-backup.sh` (with a self-check at `deploy/tokenhub-backup_test.sh`).
+It dumps with `pg_dump -Fc`, verifies the archive carries a data block for every
+public table, refuses dumps whose size leaves the previous baseline by more than
+±30%, and only then prunes old metering evidence. Install it on the host:
+
+```bash
+install -m 755 deploy/tokenhub-backup.sh /usr/local/bin/tokenhub-backup.sh
+```
+
+If you run PostgreSQL outside Docker, keep a host script instead:
 
 ```bash
 #!/bin/bash
@@ -185,27 +195,72 @@ Add it to crontab (backup daily at 2 AM):
 0 2 * * * /usr/local/bin/backup-tokenhub.sh
 ```
 
+With the shipped script the schedule is `0 3 * * *`. The script keeps 30 days of
+dumps (`RETENTION_DAYS`), verifies each archive before pruning older ones, and
+refuses a dump that shrinks by more than 30% against the previous one.
+
 ## Migrating from SQLite to PostgreSQL
 
-The current version of TokenHub does not include an automatic migration tool. Migration steps:
-
-1. **Export SQLite data as SQL**
-
-```bash
-sqlite3 data/tokenhub.db .dump > tokenhub_sqlite.sql
-```
-
-2. **Convert the SQL syntax**
-
-Manually edit `tokenhub_sqlite.sql` to adjust SQLite-specific syntax to PostgreSQL-compatible syntax.
-
-3. **Import into PostgreSQL**
+TokenHub ships a data migration command that streams the business rows from a
+SQLite database into an empty PostgreSQL database and verifies the result:
 
 ```bash
-psql -h localhost -U tokenhub -d tokenhub -f tokenhub_sqlite.sql
+tokenhub db migrate-data \
+  --source /data/tokenhub.db \
+  --target "postgres://tokenhub:secret@localhost:5432/tokenhub?sslmode=disable" \
+  --backup-reference "nas://backups/tokenhub/2026-11-30.tar.zst" \
+  --expect-rows 5680000
 ```
 
-**Note**: A data migration tool is planned for a future release.
+`--backup-reference` is mandatory: the command refuses to run without a
+verified external backup of the source, because the copy is not resumable and a
+failed run is recovered by restoring that backup, not by retrying in place. The
+value is free text that names the backup (archive path, object key, ticket id)
+and is echoed in the run report.
+
+Prepare the target with the release you are migrating to, so the target schema
+matches the copy:
+
+```bash
+createdb -h localhost -U tokenhub tokenhub
+TOKENHUB_DATABASE_URL="postgres://..." tokenhub db prepare
+```
+
+What the command guarantees:
+
+- The target must be empty. A target that already holds rows is refused instead
+  of being merged, so a re-run never duplicates history.
+- The target schema is built by the current release before the copy, and every
+  source table must have a counterpart in it. A source table that the target
+  release no longer knows fails the run instead of being silently dropped.
+- Ledger tables are not copied: `analytics_sequences`, `cluster_task_states`,
+  `data_backfills`, `instance_heartbeats`, `migration_attempts`, and
+  `schema_migrations`. The target release rebuilds them on first start.
+- Per-table row counts and content digests are compared after the copy, and
+  `--expect-rows` aborts the run when the moved total does not match.
+- `request_logs` keeps its history ordering: the sequence trigger is suspended
+  for the copy and the target sequence is marked as history-migrated, so the
+  boot backfill rebases it above the copied commit sequence values.
+
+Start with a dry run on the real source. It lists the tables and row counts and
+writes nothing:
+
+```bash
+tokenhub db migrate-data --source /data/tokenhub.db --target "postgres://..." \
+  --backup-reference "nas://backups/tokenhub/2026-11-30.tar.zst" --dry-run
+```
+
+Migrating 5.68 million rows took about 5.5 minutes on the reference host. After
+the copy, point `TOKENHUB_DATABASE_URL` at the target and verify:
+
+```bash
+TOKENHUB_DATABASE_URL="postgres://..." tokenhub db status
+```
+
+The full cutover sequence, including a disk-space gate, WAL checkpoint, billing
+evidence retention, a rollback snapshot, and post-migration spot checks, is a
+separate operational runbook; this command performs only the row copy and its
+verification.
 
 ## Performance Tuning
 
