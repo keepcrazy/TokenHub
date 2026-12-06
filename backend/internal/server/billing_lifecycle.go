@@ -1,6 +1,9 @@
 package server
 
-import "time"
+import (
+	"context"
+	"time"
+)
 
 const pluginBackgroundJobSchedulerInterval = time.Minute
 
@@ -14,6 +17,10 @@ func (s *Server) StartBillingScheduler() {
 	}
 	if s.providerCatalogSync != nil && s.config.ProviderCatalogSyncIntervalSeconds > 0 {
 		s.providerCatalogSync.StartScheduler(time.Duration(s.config.ProviderCatalogSyncIntervalSeconds) * time.Second)
+	}
+	if s.usageRollup != nil {
+		go s.catchUpUsageRollupBacklog(context.Background())
+		s.usageRollup.StartScheduler(usageRollupSchedulerInterval)
 	}
 	s.pluginBackgroundRunner.StartScheduler(pluginBackgroundJobSchedulerInterval)
 }

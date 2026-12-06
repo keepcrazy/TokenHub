@@ -432,3 +432,16 @@ func TestConfigMetricsAreDisabledByDefault(t *testing.T) {
 		t.Fatal("TOKENHUB_METRICS_ENABLED=true must enable metrics")
 	}
 }
+
+func TestConfigUsageRollupIsEnabledByDefault(t *testing.T) {
+	t.Setenv("TOKENHUB_USAGE_ROLLUP", "")
+
+	if !ConfigFromEnv().UsageRollupEnabled {
+		t.Fatal("the usage rollup must be on unless explicitly disabled")
+	}
+
+	t.Setenv("TOKENHUB_USAGE_ROLLUP", "false")
+	if ConfigFromEnv().UsageRollupEnabled {
+		t.Fatal("TOKENHUB_USAGE_ROLLUP=false must disable the usage rollup")
+	}
+}

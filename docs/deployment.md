@@ -406,6 +406,7 @@ Options: `--rebuild`, `--reset` to drop the local database, `--backend-port N`, 
 | `TOKENHUB_METRICS_ENABLED` | `false` | Collect Prometheus metrics and serve `GET /metrics` |
 | `TOKENHUB_METRICS_TOKEN` | empty | Bearer token for `/metrics`; falls back to the admin token when empty |
 | `TOKENHUB_METRICS_PROJECT_LABEL` | `false` | Add `project_id` to gateway metrics; raises series count by the project count |
+| `TOKENHUB_USAGE_ROLLUP` | `true` | Read valid published closed days from daily rollups; merge detail rows for unpublished/invalid days and partial-day intervals without overlap. With no usable buckets or with the switch off, read the whole scope from detail rows; global daily boundaries remain in the dashboard timezone |
 | `TOKENHUB_TRACING_ENABLED` | `false` | Export one OpenTelemetry trace per gateway call over OTLP/HTTP |
 | `TOKENHUB_TRACING_ENDPOINT` | empty | Signal-specific OTLP traces URL, used verbatim; for Langfuse `<host>/api/public/otel/v1/traces` |
 | `TOKENHUB_TRACING_HEADERS` | empty | Comma-separated `name=value` export headers; holds a credential |

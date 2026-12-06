@@ -94,6 +94,15 @@
       "checksum": "22670204472977364b5706f2c8f252cc624ff8f49339f7dfc0be3f72be4e057f",
       "lock_timeout_seconds": 30,
       "statement_budget": 10
+    },
+    {
+      "version": 12,
+      "name": "add-usage-rollup-tables",
+      "phase": "expand",
+      "dialect": "",
+      "checksum": "tokenhub-schema-usage-rollup-v1",
+      "lock_timeout_seconds": 30,
+      "statement_budget": 12
     }
   ]
 }
