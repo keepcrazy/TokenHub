@@ -50,6 +50,7 @@ type Server struct {
 	payloadRetention                 *requestPayloadRetentionService
 	providerMonitoring               *providerMonitoringScheduler
 	providerCatalogSync              *providerCatalogScheduler
+	usageRollup                      *usageRollupScheduler
 	mux                              *http.ServeMux
 	publicGatewayOperations          map[gatewayOperation]bool
 	config                           Config
@@ -245,6 +246,7 @@ func newWithConfig(store Store, config Config, dependencies ApplicationDependenc
 	}
 	s.providerMonitoring = newProviderMonitoringScheduler(store, s.runProviderMonitoring)
 	s.providerCatalogSync = newProviderCatalogScheduler(store, s.runProviderCatalogSync)
+	s.usageRollup = newUsageRollupScheduler(store, s.runUsageRollup)
 	s.pluginBackgroundRunner.SetSchedulerSnapshotLocker(s.pluginRuntimeMu.RLocker())
 	s.installServerPluginHandlers(&pluginBootstrap)
 	if err := pluginmeta.NewRuntime(config.PluginDir).CompleteRuntimeRestart(); err != nil {
