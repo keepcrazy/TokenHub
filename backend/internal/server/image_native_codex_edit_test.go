@@ -12,7 +12,7 @@ import (
 
 const expectedMaxImageEditInputCount = 16
 
-func TestNativeCodexJSONImageEditUsesSubscriptionRoute(t *testing.T) {
+func TestNativeCodexJSONImageEditUsesOpenAIRoute(t *testing.T) {
 	server, store, secret := newNativeCodexImageEditTestServer(t)
 	imageBytes := realPNGFixture(t)
 	imageURL := "data:image/png;base64," + encodeBase64(imageBytes)
@@ -22,10 +22,12 @@ func TestNativeCodexJSONImageEditUsesSubscriptionRoute(t *testing.T) {
 	}
 
 	var routedModel string
+	var routedProviderType string
 	var routedAction string
 	var routedInputCount int
 	server.imageRunner = func(_ context.Context, route RouteSelection, job ImageJob) ([]byte, string, Usage, error) {
 		routedModel = route.Route.ModelName
+		routedProviderType = route.Provider.Type
 		routedAction = job.Action
 		for _, asset := range store.ListImageAssets(job.ID) {
 			if asset.Role == "input" {
@@ -42,8 +44,8 @@ func TestNativeCodexJSONImageEditUsesSubscriptionRoute(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("native Codex JSON edit: status=%d body=%s", response.Code, response.Body)
 	}
-	if routedModel != codexImageModelName || routedAction != "edit" || routedInputCount != expectedMaxImageEditInputCount {
-		t.Fatalf("unexpected native Codex edit route: model=%q action=%q inputs=%d", routedModel, routedAction, routedInputCount)
+	if routedModel != openAIImageModelName || routedProviderType != ProviderOpenAI || routedAction != "edit" || routedInputCount != expectedMaxImageEditInputCount {
+		t.Fatalf("unexpected native Codex edit route: model=%q provider=%q action=%q inputs=%d", routedModel, routedProviderType, routedAction, routedInputCount)
 	}
 	var success map[string]any
 	if err := json.Unmarshal([]byte(response.Body), &success); err != nil {
@@ -157,7 +159,7 @@ func newNativeCodexImageEditTestServer(t *testing.T) (*Server, *MemoryStore, str
 	store := NewMemoryStore()
 	project := store.CreateProject(Project{Name: "Native Codex Image Edit Project"})
 	_, secret, err := store.CreateAPIKey(project.ID, APIKey{
-		Name: "native-codex-image-edit", Allowed: []string{codexImageModelName}, Status: StatusActive,
+		Name: "native-codex-image-edit", Allowed: []string{openAIImageModelName, codexImageModelName}, Status: StatusActive,
 	}, "thk_native_codex_image_edit")
 	if err != nil {
 		t.Fatal(err)
@@ -175,10 +177,19 @@ func newNativeCodexImageEditTestServer(t *testing.T) (*Server, *MemoryStore, str
 		t.Fatal(err)
 	}
 	store.AddModel(Model{Name: codexImageModelName, Modality: "image", Status: StatusActive})
+	store.AddModel(Model{Name: openAIImageModelName, Modality: "image", Status: StatusActive})
 	store.AddRoute(ModelRoute{
 		ID: "route_native_codex_image_edit", ModelName: codexImageModelName, ProviderID: provider.ID,
 		ProviderResourceID: resource.ID, ProviderModel: codexImageUpstreamModel, Status: StatusActive,
 		Priority: 1, Weight: 100,
+	})
+	platform := store.AddProvider(Provider{
+		ID: "prv_native_codex_image_edit_platform", Name: "OpenAI Image Platform",
+		Type: ProviderOpenAI, Status: StatusActive, Healthy: true,
+	})
+	store.AddRoute(ModelRoute{
+		ID: "route_native_codex_image_edit_platform", ModelName: openAIImageModelName, ProviderID: platform.ID,
+		ProviderModel: openAIImageModelName, Status: StatusActive, Priority: 1, Weight: 100,
 	})
 	server := NewWithConfig(store, Config{
 		AdminToken: "test-admin-token", SecretKey: "native-codex-image-edit-secret", ImageStorageDir: t.TempDir(),

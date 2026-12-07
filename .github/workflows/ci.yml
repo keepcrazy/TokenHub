@@ -307,6 +307,7 @@ jobs:
       - name: Check out v0.5.0 release tag
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          repository: astaxie/TokenHub
           ref: v0.5.0
           path: n15
           persist-credentials: false
