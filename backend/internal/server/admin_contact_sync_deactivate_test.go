@@ -147,6 +147,63 @@ func TestContactSyncDeactivateHTTPContractAndSyncGuard(t *testing.T) {
 	}
 }
 
+func TestContactSyncDeactivateUnseenRequiresCurrentClassification(t *testing.T) {
+	s, user, project, baseline := contactDeactivateFixture(t)
+	if _, err := s.UpdateAdminUser(user.ID, AdminUser{Name: "Unseen account"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	key, _, err := s.CreateAPIKey(project.ID, APIKey{OwnerUserID: user.ID, Status: StatusActive}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, session, err := s.CreateAdminSession(user.ID, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin, err := s.CreateAdminUser(AdminUser{Username: "unseen-admin", Email: "unseen-admin@example.test", Role: "admin", Status: StatusActive}, "test-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, adminSession, err := s.CreateAdminSession(admin.ID, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := NewWithConfig(s, Config{})
+	t.Cleanup(func() { contactSyncJobs.Delete(server); contactSyncSuccessfulJob.Delete(server) })
+	run := func(want int, errorCode string) {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodPost, "/api/admin/contact-sync/deactivate", strings.NewReader(`{"user_id":"`+user.ID+`"}`))
+		request.Header.Set("Authorization", "Bearer "+adminSession.Token)
+		request.Header.Set("Content-Type", "application/json")
+		response := httptest.NewRecorder()
+		server.Handler().ServeHTTP(response, request)
+		if response.Code != want || !strings.Contains(response.Body.String(), errorCode) {
+			t.Fatalf("status=%d body=%s; want %d %s", response.Code, response.Body.String(), want, errorCode)
+		}
+	}
+	run(http.StatusConflict, "directory_sync_not_complete")
+	contactSyncSuccessfulJob.Store(server, &contactSyncJob{Status: "succeeded", StartedAt: baseline})
+	run(http.StatusConflict, "directory_account_not_unseen") // Still bound.
+	if err := s.db.Model(&DirectoryEmployee{}).Where("id = ?", "departed").Updates(map[string]any{"admin_user_id": "", "name": "\u3000Unseen account\u3000", "last_seen_at": baseline}).Error; err != nil {
+		t.Fatal(err)
+	}
+	run(http.StatusConflict, "directory_account_not_unseen") // Suggested by name.
+	if got, _ := s.GetAPIKey(key.ID); got.Status != StatusActive {
+		t.Fatal("rejected deactivation changed the key")
+	}
+	if err := s.db.Model(&DirectoryEmployee{}).Where("id = ?", "departed").Update("last_seen_at", baseline.Add(-time.Hour)).Error; err != nil {
+		t.Fatal(err)
+	}
+	run(http.StatusOK, `"disabled_keys":1`)
+	if got, _ := s.GetAPIKey(key.ID); got.Status != StatusDisabled {
+		t.Fatal("unseen account key was not disabled")
+	}
+	if _, ok := s.ValidateAdminSession(session.Token); ok {
+		t.Fatal("unseen account session was not revoked")
+	}
+	run(http.StatusConflict, "directory_account_not_unseen") // No longer active.
+}
+
 func TestContactSyncDeactivateSerializesConcurrentKeyIssuance(t *testing.T) {
 	s, user, project, baseline := contactDeactivateFixture(t)
 	var wg sync.WaitGroup

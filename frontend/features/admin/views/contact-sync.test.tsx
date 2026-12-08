@@ -256,17 +256,43 @@ describe("contact sync candidate filtering", () => {
     await screen.findByRole("button", { name: "不在通讯录中" });
     await screen.getByRole("button", { name: "不在通讯录中" }).click();
     await screen.findByText("服务账号");
-    const unseenRow = screen.getByText("服务账号").closest("tr");
-    expect(unseenRow?.querySelector("button")?.textContent).toBe("人工认领");
-    expect(within(unseenRow as HTMLElement).queryByRole("button", { name: "查看离职处置" })).toBeNull();
-    expect(screen.getByRole("button", { name: "查看离职处置" })).toBeTruthy();
-    await within(screen.getByRole("button", { name: "查看离职处置" }).closest("tr") as HTMLElement).getByText("更多操作").click();
-    await screen.getByRole("button", { name: "查看离职处置" }).click();
+    const unseenRow = screen.getByText("服务账号").closest("tr") as HTMLElement;
+    expect(within(unseenRow).getByRole("button", { name: "查看离职处置" })).toBeTruthy();
+    expect(within(unseenRow).getByRole("button", { name: "人工认领" })).toBeTruthy();
+    const departedRow = screen.getByText("旧员工").closest("tr") as HTMLElement;
+    await within(departedRow).getByText("更多操作").click();
+    await within(departedRow).getByRole("button", { name: "查看离职处置" }).click();
     expect(screen.getByText("旧员工 Key")).toBeTruthy();
     expect(screen.getAllByText("项目一").length).toBeGreaterThan(1);
     await screen.getByRole("button", { name: "确认停用账号与 Key" }).click();
     await waitFor(() => expect(calls.filter((call) => call.url.includes("contact-sync/deactivate") && call.method === "POST")).toHaveLength(1));
     expect(calls.some((call) => call.method === "PATCH")).toBe(false);
+  });
+
+  it("deactivates an unseen account with only its user id", async () => {
+    let deactivateBody = "";
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("contact-sync/candidates")) return Promise.resolve(new Response(JSON.stringify({ data: [candidates[4]] }), { status: 200 }));
+      if (url.includes("/api/admin/projects")) return Promise.resolve(new Response(JSON.stringify({ data: [] }), { status: 200 }));
+      if (url.includes("contact-sync/deactivate")) {
+        deactivateBody = String(init?.body);
+        return Promise.resolve(new Response(JSON.stringify({ success: true }), { status: 200 }));
+      }
+      return Promise.resolve(new Response("{}", { status: 200 }));
+    }));
+    Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: function (this: HTMLDialogElement) { this.setAttribute("open", ""); } });
+    Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value: function (this: HTMLDialogElement) { this.removeAttribute("open"); } });
+    render(<ContactSyncView api={{ baseURL: "http://localhost:8080", adminToken: "session" }} data={{ resources: { teams: [] }, keys: [] } as unknown as AppData} onNotice={() => undefined} />);
+    await screen.findByRole("button", { name: "不在通讯录中" });
+    await screen.getByRole("button", { name: "不在通讯录中" }).click();
+    const row = (await screen.findByText("服务账号")).closest("tr") as HTMLElement;
+    await within(row).getByText("更多操作").click();
+    await within(row).getByRole("button", { name: "查看离职处置" }).click();
+    await screen.getByRole("button", { name: "确认停用账号与 Key" }).click();
+    await waitFor(() => expect(deactivateBody).not.toBe(""));
+    expect(JSON.parse(deactivateBody)).toEqual({ user_id: "u2" });
+    expect(await screen.findByRole("button", { name: "已停用" })).toBeTruthy();
   });
 
   it.each([202, 500])("does not report success when atomic deactivation returns %i", async (keyStatus) => {

@@ -38,7 +38,7 @@ test("contact-sync shows departed disposition and disables account and keys atom
   await capture(page, testInfo, page.locator(".contact-sync-view"), "contact-sync-unified-actions", "不在通讯录中行统一显示更多操作", "viewport");
   await unseenRow.locator("summary").click();
   await expect(unseenRow.getByRole("button", { name: "人工认领" })).toBeVisible();
-  await expect(unseenRow.getByRole("button", { name: "查看离职处置" })).toHaveCount(0);
+  await expect(unseenRow.getByRole("button", { name: "查看离职处置" })).toBeVisible();
 
   const departedRow = page.getByRole("row").filter({ hasText: departed.employee.name });
   await expect(departedRow.getByRole("button", { name: "查看离职处置" })).toBeHidden();
@@ -55,6 +55,22 @@ test("contact-sync shows departed disposition and disables account and keys atom
     { external_id: departed.employee.external_id, user_id: departed.admin_user.id },
   ]);
   expect(api.calls.filter(call => call.method === "PATCH")).toEqual([]);
+});
+
+test("contact-sync disables an unseen account with its user id only", async ({ page, api }) => {
+  setup(api);
+  await page.goto("/contact-sync");
+  await page.getByRole("button", { name: "不在通讯录中" }).click();
+
+  const unseenRow = page.getByRole("row").filter({ hasText: unseen.admin_user.name });
+  await unseenRow.locator("summary").click();
+  await unseenRow.getByRole("button", { name: "查看离职处置" }).click();
+  const dialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "离职处置确认" }) });
+  await expect(dialog).toContainText(unseen.admin_user.name);
+  await dialog.getByRole("button", { name: "确认停用账号与 Key" }).click();
+  await expect.poll(() => api.calls.filter(call => call.path.endsWith("/deactivate")).map(call => call.body)).toEqual([
+    { user_id: unseen.admin_user.id },
+  ]);
 });
 
 test("contact-sync runs using only synthetic API fixtures", async ({ page, api }, testInfo) => {

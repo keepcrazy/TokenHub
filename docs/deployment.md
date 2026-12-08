@@ -14,7 +14,7 @@ Only existing platform administrators (`admin` and `system_admin`) can use conta
 
 A sync validates every department and page before committing the directory and successful baseline together. Failed or partial responses preserve previous data. Pagination cycles and excessive pages fail the job. The last successful baseline survives restart; an interrupted running job becomes failed. A valid empty directory waits for administrator confirmation of its exact job ID before changing departure detection. Confirmation does not disable any account automatically.
 
-Departure remediation uses one transaction to disable the bound departed account and all its keys. Disabled owners cannot receive or authenticate with API keys. This implementation assumes one backend instance; distributed sync coordination is deferred. Initial-password behavior remains unchanged.
+Both previously linked accounts missing from the directory and accounts never seen in it can be manually reconciled or deactivated. Only explicit confirmation disables the account and all its keys in one transaction; absence alone is not proof of departure. Disabled owners cannot receive or authenticate with API keys. This implementation assumes one backend instance; distributed sync coordination is deferred. Initial-password behavior remains unchanged.
 
 ## Database Selection
 
