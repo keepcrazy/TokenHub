@@ -371,6 +371,40 @@ describe("contact sync candidate filtering", () => {
     expect(JSON.parse(provisionBody)).toEqual({ external_ids: ["e1"], project_id: "prj_b", overrides: { e1: { username: "li-ming", email: "lm@suijin.com", password: "Lm@123", project_id: "prj_b" } } });
   });
 
+  it("previews and provisions an unbound suggested employee from the existing-account row", async () => {
+    let previewBody = "";
+    let provisionBody = "";
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("contact-sync/candidates")) return Promise.resolve(new Response(JSON.stringify({ data: [candidates[1]] })));
+      if (url.includes("/api/admin/projects")) return Promise.resolve(new Response(JSON.stringify({ data: [{ id: "p1", name: "Project", status: "active" }] })));
+      if (url.includes("contact-sync/provision-preview")) {
+        previewBody = String(init?.body);
+        return Promise.resolve(new Response(JSON.stringify({ data: [{ external_id: "e2", name: "王华", username: "wanghua2", email: "new@example.test", password: "Wh@123" }] })));
+      }
+      if (url.includes("contact-sync/provision")) {
+        provisionBody = String(init?.body);
+        return Promise.resolve(new Response(JSON.stringify({ results: [] })));
+      }
+      return Promise.resolve(new Response("{}"));
+    }));
+    Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: function (this: HTMLDialogElement) { this.setAttribute("open", ""); } });
+    Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value: function (this: HTMLDialogElement) { this.removeAttribute("open"); } });
+    render(<ContactSyncView api={{ baseURL: "http://localhost:8080", adminToken: "session" }} data={{ resources: { teams: [] }, keys: [] } as unknown as AppData} onNotice={() => undefined} />);
+    fireEvent.click(await screen.findByRole("button", { name: /已有关联账号/ }));
+    const row = screen.getByText("王华").closest("tr") as HTMLElement;
+    fireEvent.click(within(row).getByText("更多操作"));
+    fireEvent.click(within(row).getByRole("button", { name: "建号" }));
+    const dialog = screen.getByRole("dialog");
+    expect(await within(dialog).findByRole("textbox", { name: "王华 用户名" })).toHaveValue("wanghua2");
+    expect(JSON.parse(previewBody)).toEqual({ external_ids: ["e2"] });
+    expect(dialog).toHaveTextContent("已选择 1 人");
+    expect(screen.getByRole("button", { name: /已有关联账号/ })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(within(dialog).getByRole("button", { name: "确认建号" }));
+    await waitFor(() => expect(provisionBody).not.toBe(""));
+    expect(JSON.parse(provisionBody)).toEqual({ external_ids: ["e2"], project_id: "p1", overrides: { e2: { username: "wanghua2", email: "new@example.test", password: "Wh@123", project_id: "p1" } } });
+  });
+
   it("issues a Key for an already matched employee after a page reload", async () => {
     let issueBody = "";
     let issueCalls = 0;

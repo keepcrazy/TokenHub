@@ -257,6 +257,37 @@ test("contact-sync reissues a Key for an already matched employee", async ({ pag
   api.assertClean();
 });
 
+test("contact-sync provisions a suggested employee without switching tabs", async ({ page, api }) => {
+  const employee = { id: "employee_suggested", external_id: "union_suggested", name: "合成待确认员工", employee_no: "SYN-SUG" };
+  const suggested = { state: "suggested", key_count: 0, employee, match_candidates: [{ ...user, id: "user_suggested", name: employee.name }] };
+  api.respond("GET", "/api/admin/contact-sync/candidates", { data: [suggested] });
+  api.respond("GET", "/api/admin/api-keys", { data: [] });
+  api.respond("GET", "/api/admin/resources/teams", { data: [] });
+  api.respond("GET", "/api/admin/contact-sync/status", { status: "idle" });
+  api.define("POST", "/api/admin/contact-sync/provision-preview", request => {
+    expect(request.body).toEqual({ external_ids: [employee.external_id] });
+    return { json: { data: [{ external_id: employee.external_id, name: employee.name, username: "synthetic.second", email: "second@example.test", password: "Synthetic@123" }] } };
+  });
+  api.define("POST", "/api/admin/contact-sync/provision", request => {
+    expect(request.body).toEqual({ external_ids: [employee.external_id], project_id: project.id, overrides: { [employee.external_id]: { username: "synthetic.second", email: "second@example.test", password: "Synthetic@123", project_id: project.id } } });
+    return { json: { results: [] } };
+  });
+
+  await page.goto("/contact-sync");
+  const existingTab = page.getByRole("button", { name: "已有关联账号", exact: true });
+  await existingTab.click();
+  const row = page.getByRole("row").filter({ hasText: employee.name });
+  await row.locator("summary").click();
+  await row.getByRole("button", { name: "建号" }).click();
+  const dialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "建号" }) });
+  await expect(dialog).toContainText("已选择 1 人");
+  await expect(dialog.getByRole("textbox", { name: `${employee.name} 用户名` })).toHaveValue("synthetic.second");
+  await expect(existingTab).toHaveAttribute("aria-pressed", "true");
+  await dialog.getByRole("button", { name: "确认建号" }).click();
+  await expect(dialog).not.toBeVisible();
+  api.assertClean();
+});
+
 test("contact-sync provisions a selected employee and displays the issued key once", async ({ page, api }, testInfo) => {
   const employee = {
     id: "employee_new", external_id: "union_new", name: "合成新员工", employee_no: "SYN-02",
