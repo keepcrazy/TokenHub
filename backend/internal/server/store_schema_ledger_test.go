@@ -46,6 +46,41 @@ func TestSchemaLedgerBaselineAdoptedAndVerified(t *testing.T) {
 	}
 }
 
+func TestDirectorySchemaUsesOneMigration(t *testing.T) {
+	var directoryMigrations int
+	for _, migration := range SchemaMigrationRegistry() {
+		if migration.Version == 13 {
+			if migration.Name != "add-directory-schema" {
+				t.Fatalf("migration 13 = %q, want add-directory-schema", migration.Name)
+			}
+			directoryMigrations++
+		}
+		if migration.Name == "add-directory-employees" || migration.Name == "add-directory-sync-state" {
+			t.Fatalf("directory schema still has a separate migration: %q", migration.Name)
+		}
+	}
+	if directoryMigrations != 1 {
+		t.Fatalf("directory migration count = %d, want 1", directoryMigrations)
+	}
+
+	store, err := NewSQLiteStore("sqlite://" + filepath.Join(t.TempDir(), "directory-schema.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range []string{"directory_employees", "directory_sync_states"} {
+		if !store.db.Migrator().HasTable(table) {
+			t.Fatalf("migration 13 did not create %s", table)
+		}
+	}
+	var applied int64
+	if err := store.db.Raw("SELECT COUNT(*) FROM schema_migrations WHERE version = 13 AND dirty = 0").Scan(&applied).Error; err != nil {
+		t.Fatal(err)
+	}
+	if applied != 1 {
+		t.Fatalf("clean migration 13 rows = %d, want 1", applied)
+	}
+}
+
 func TestSQLiteGranularBillingMigrationBudgetCoversColumnProbes(t *testing.T) {
 	const granularBillingColumns = 26
 	const minimumOperations = granularBillingColumns * 2 // PRAGMA probe plus ALTER TABLE per column.

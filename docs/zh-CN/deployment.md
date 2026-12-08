@@ -6,6 +6,16 @@ TokenHub 面向私有化部署，由 Go 后端、Next.js 管理后台和 SQLite 
 
 使用订阅账户时，先参阅[订阅与账户 Provider](subscription-providers.md)，了解 Node 与 Claude CLI 依赖、远程 OAuth 回调和同实例会话要求。
 
+## 通讯录同步安全规则
+
+通过通讯录同步新发放的 API Key，日 Token 限额为 100,000,000，最大并发为 20。已有 Key 保持不变。
+
+只有现有平台管理员（`admin` 和 `system_admin`）可以使用通讯录同步接口。普通绑定要求员工和账号均未被其他关系占用；重复提交同一关系保持幂等。替换绑定必须通过人工认领明确提交旧关系并确认。
+
+同步会先校验全部部门和分页，再将通讯录与成功基准一起提交。失败或部分失败保留之前的数据。分页循环或页数超限会使任务失败。最后成功基准会在重启后恢复，重启时未完成的运行任务标记失败。有效的空通讯录必须由管理员确认对应任务 ID 后才改变离职判断；确认不会自动停用账号。
+
+离职处置在一个事务内停用已绑定的离职账号及其全部 Key。已停用账号不能再获得 Key，其 Key 也无法认证。当前按单后端实例运行，多实例同步协调延后处理。初始密码行为保持不变。
+
 ## 数据库选择
 
 TokenHub 支持两种数据库后端：
@@ -372,6 +382,7 @@ docker inspect --format 'memory={{.HostConfig.Memory}} memory_swap={{.HostConfig
 | `TOKENHUB_FEISHU_APP_ID` | 空 | 飞书通讯录同步应用 ID |
 | `TOKENHUB_FEISHU_APP_SECRET` | 空 | 飞书通讯录同步应用密钥 |
 | `TOKENHUB_FEISHU_EMAIL_DOMAIN` | `suijin.com` | 新建账号使用的邮箱域名 |
+| `TOKENHUB_CONTACT_SYNC_DEMO` | `false` | 写入合成通讯录记录并启用离线同步；仅用于空测试数据库 |
 | `TOKENHUB_RELEASE_REPOSITORY` | `astaxie/TokenHub` | 版本检查使用的可信公开 GitHub 仓库，格式为 `owner/repository` |
 | `TOKENHUB_DEPLOYMENT_TYPE` | 编译期取值 | 覆盖二进制中编译的部署类型：`source`、`container` 或 `native`。Compose 文件设置为 `container` |
 | `TOKENHUB_MANAGED_UPDATES` | `false` | 允许容器部署执行在线更新与回退；原生部署始终允许 |
@@ -409,6 +420,8 @@ docker inspect --format 'memory={{.HostConfig.Memory}} memory_swap={{.HostConfig
 | `TOKENHUB_METRICS_ENABLED` | `false` | 采集 Prometheus 指标并提供 `GET /metrics` |
 | `TOKENHUB_METRICS_TOKEN` | 空 | `/metrics` 的 Bearer 令牌；留空时回落到管理员令牌 |
 | `TOKENHUB_METRICS_PROJECT_LABEL` | `false` | 为网关指标添加 `project_id` 标签，会按项目数放大时间序列数量 |
+| `TOKENHUB_USAGE_ROLLUP` | `true` | 全局用量分项、时间序列与汇总中有效且已发布的完整日期读取日汇总；未发布、失效日期及不足整日的区间读取明细并无重叠合并。无可用汇总或关闭开关时全部读取明细；全局按天统计始终采用仪表盘时区 |
+| `TOKENHUB_USAGE_ROLLUP_RUN_TIME` | `04:00` | 按仪表盘时区的每天 HH:MM（00:00–23:59）收盘并校验前一天；服务启动时仍补算缺失的历史日期，逐日与明细校验通过后才发布；校验失败的日期继续读取明细，等待下次重试。夏令时切换导致不存在的本地时间跳过该日，等待下一有效日期 |
 | `TOKENHUB_TRACING_ENABLED` | `false` | 通过 OTLP/HTTP 为每次网关调用导出一条 OpenTelemetry 链路 |
 | `TOKENHUB_TRACING_ENDPOINT` | 空 | OTLP traces 的信号级 URL，按原样使用；Langfuse 为 `<host>/api/public/otel/v1/traces` |
 | `TOKENHUB_TRACING_HEADERS` | 空 | 逗号分隔的 `name=value` 导出请求头，包含凭据 |

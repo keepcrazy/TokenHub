@@ -214,7 +214,8 @@ describe("contact sync candidate filtering", () => {
     expect(screen.getByRole("button", { name: "不在通讯录中" })).toBeTruthy();
     screen.getByRole("button", { name: "开始同步" }).click();
     await screen.findByRole("button", { name: "同步中…" });
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("同步完成：1 名员工，失败部门 0"), { timeout: 4000 });
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(/上次同步成功 · .* · 1 名员工/), { timeout: 4000 });
+    expect(screen.getByRole("status")).not.toHaveTextContent("失败部门 0");
     expect(screen.getByRole("button", { name: "待创建账号 (1)" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "已有关联账号 (0)" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "不在通讯录中 (0)" })).toBeTruthy();
@@ -235,7 +236,7 @@ describe("contact sync candidate filtering", () => {
     render(<ContactSyncView api={{ baseURL: "http://localhost:8080", adminToken: "session" }} data={{ resources: { teams: [] }, keys: [] } as unknown as AppData} onNotice={() => undefined} />);
     await screen.findByRole("button", { name: "开始同步" });
     screen.getByRole("button", { name: "开始同步" }).click();
-    expect(await screen.findByRole("alert", {}, { timeout: 4000 })).toHaveTextContent("Feishu app credentials are not configured");
+    expect(await screen.findByText(/上次同步失败 · .* · Feishu app credentials are not configured/, {}, { timeout: 4000 })).toHaveAttribute("role", "alert");
   });
 
   it("shows departed remediation and sends one atomic deactivation request", async () => {

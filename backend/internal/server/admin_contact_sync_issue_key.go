@@ -75,9 +75,10 @@ func (s *Server) handleAdminContactSyncIssueKey(w http.ResponseWriter, r *http.R
 		return
 	}
 	name := nextContactSyncKeyName(employee.Name, s.store.ListProjectKeys(projectID))
+	limits := QuotaLimits{DailyTokens: 100_000_000, MaxConcurrency: 20}
 	payload := map[string]any{
 		"external_id": externalID, "project_id": projectID, "owner_user_id": owner.ID,
-		"name": name, "group": "default", "requested_action": "contact_sync_issue_key",
+		"name": name, "group": "default", "limits": limits, "requested_action": "contact_sync_issue_key",
 	}
 	if approval, required := s.approvalRequired(actor, "api_key_create", "api_key", "", payload); required {
 		s.recordAdminAudit(r, actor, "request_approval", "api_key", approval.ID, "", approval)
@@ -85,7 +86,7 @@ func (s *Server) handleAdminContactSyncIssueKey(w http.ResponseWriter, r *http.R
 		return
 	}
 	key, secret, err := store.CreateAPIKey(projectID, APIKey{
-		Name: name, Group: "default", OwnerUserID: owner.ID, Status: StatusActive,
+		Name: name, Group: "default", OwnerUserID: owner.ID, Status: StatusActive, Limits: limits,
 		Metadata: map[string]string{"created_by": actor.ID, "created_by_role": normalizeAdminRole(actor.Role)},
 	}, "")
 	if err != nil {

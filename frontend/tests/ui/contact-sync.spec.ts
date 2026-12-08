@@ -73,20 +73,32 @@ test("contact-sync runs using only synthetic API fixtures", async ({ page, api }
     return { status: 202, json: { job_id: "synthetic-sync-1", status: "running", departments: 0, employees: 0, failed_departments: 0 } };
   });
   api.define("GET", "/api/admin/contact-sync/status", () => {
-    if (!started) return { json: { status: "idle" } };
+    if (!started) return { json: { status: "failed", finished_at: "2026-04-15T04:45:52Z", error: "Synthetic directory error" } };
     statusReads += 1;
     return { json: statusReads === 1
       ? { job_id: "synthetic-sync-1", status: "running", departments: 2, employees: 1, failed_departments: 0 }
-      : { job_id: "synthetic-sync-1", status: "succeeded", departments: 2, employees: 1, failed_departments: 0 } };
+      : { job_id: "synthetic-sync-1", status: "succeeded", finished_at: "2026-04-15T04:50:23Z", departments: 2, employees: 1, failed_departments: 0 } };
   });
 
   await page.goto("/contact-sync");
+  await expect(page.getByText(/上次同步失败 · .* · Synthetic directory error/)).toBeVisible();
+  await page.reload();
+  const failed = page.locator(".contact-sync-heading-status.is-failed");
+  const failureTime = await page.evaluate(() => new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "medium" }).format(new Date("2026-04-15T04:45:52Z")));
+  await expect(failed).toHaveText(`上次同步失败 · ${failureTime} · Synthetic directory error`);
+  await expect(page.locator(".contact-sync-heading .contact-sync-heading-status.is-failed")).toHaveCount(1);
   for (const width of [375, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(page.getByRole("heading", { name: "通讯录同步", exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`contact-sync-${width}.png`), animations: "disabled" });
     const pageWidth = await page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth }));
     expect(pageWidth.document).toBeLessThanOrEqual(pageWidth.viewport);
+    const heading = await page.locator(".contact-sync-heading").boundingBox();
+    const status = await failed.boundingBox();
+    const intro = await page.locator(".contact-sync-heading > div p").boundingBox();
+    expect(status!.x).toBeGreaterThanOrEqual(heading!.x);
+    expect(status!.x + status!.width).toBeLessThanOrEqual(heading!.x + heading!.width);
+    if (width === 375) expect(status!.y).toBeGreaterThanOrEqual(intro!.y + intro!.height);
     if (width === 375) {
       const targetHeights = await page.locator(".contact-sync-toolbar .button, .contact-sync-tab").evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().height));
       expect(targetHeights.length).toBeGreaterThan(0);
@@ -99,11 +111,18 @@ test("contact-sync runs using only synthetic API fixtures", async ({ page, api }
   await page.getByRole("button", { name: "开始同步" }).click();
   await expect(page.getByRole("button", { name: "同步中…" })).toBeVisible();
   await expect(page.getByRole("status")).toContainText("2 个部门");
-  await expect(page.getByText("同步完成：1 名员工，失败部门 0")).toBeVisible({ timeout: 5000 });
+  await expect(failed).toHaveCount(0);
+  const successTime = await page.evaluate(() => new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "medium" }).format(new Date("2026-04-15T04:50:23Z")));
+  const succeeded = page.locator(".contact-sync-heading-status.is-success");
+  await expect(succeeded).toHaveText(`上次同步成功 · ${successTime} · 1 名员工`, { timeout: 5000 });
+  await expect(page.locator(".contact-sync-heading .contact-sync-heading-status.is-success")).toHaveCount(1);
+  await expect(page.locator(".contact-sync-view > .contact-sync-status")).toHaveCount(0);
   await expect(page.locator(".status-line.success")).toHaveCount(0);
-  await capture(page, testInfo, page.locator(".contact-sync-view"), "contact-sync-complete", "同步结果以内嵌状态显示，不遮挡工作区", "viewport");
-  expect(candidateLoads).toBe(2);
+  await capture(page, testInfo, page.locator(".contact-sync-view"), "contact-sync-complete", "同步结果在标题区内展示，不遮挡搜索与表格", "viewport");
+  await expect.poll(() => candidateLoads).toBe(3);
   expect(statusReads).toBeGreaterThanOrEqual(2);
+  await page.reload();
+  await expect(succeeded).toHaveText(`上次同步成功 · ${successTime} · 1 名员工`);
   expect(api.calls.filter(call => call.path.startsWith("/api/admin/contact-sync/")).map(call => [call.method, call.path])).toContainEqual(["POST", "/api/admin/contact-sync/run"]);
   api.assertClean();
 });
@@ -188,8 +207,45 @@ test("contact-sync reissues a Key for an already matched employee", async ({ pag
   await page.keyboard.press("Escape");
   await expect(more).toBeFocused();
   await expect(row.getByRole("button", { name: "发放 Key" })).toBeHidden();
+  const menu = row.locator(".contact-sync-actions-menu");
+  for (const width of [375, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await more.scrollIntoViewIfNeeded();
+    const rowHeight = await row.evaluate(element => element.getBoundingClientRect().height);
+    await more.click();
+    await expect(menu).toBeVisible();
+    expect(await row.evaluate(element => element.getBoundingClientRect().height)).toBe(rowHeight);
+    const bounds = await menu.boundingBox();
+    expect(bounds).not.toBeNull();
+    expect(bounds!.x).toBeGreaterThanOrEqual(0);
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
+    expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(900);
+    const bind = await row.getByRole("button", { name: "绑定项目" }).boundingBox();
+    const issue = await row.getByRole("button", { name: "发放 Key" }).boundingBox();
+    expect(issue!.y).toBeGreaterThanOrEqual(bind!.y + bind!.height);
+    expect(Math.abs(issue!.x - bind!.x)).toBeLessThan(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await capture(page, testInfo, page.locator(".contact-sync-view"), `contact-sync-dropdown-${width}`, "操作纵向下拉且不超出视口", "viewport");
+    await page.getByRole("heading", { name: "通讯录同步", exact: true }).click();
+    await expect(menu).toBeHidden();
+  }
+  await page.setViewportSize({ width: 1280, height: 380 });
+  await more.evaluate(element => { element.style.position = "fixed"; element.style.bottom = "16px"; });
   await more.click();
-  await capture(page, testInfo, row, "contact-sync-more-actions", "更多操作展开后保留项目绑定与补发 Key", "viewport");
+  await expect(menu).toBeVisible();
+  const triggerBounds = await more.boundingBox();
+  const menuBounds = await menu.boundingBox();
+  expect(menuBounds!.y + menuBounds!.height).toBeLessThanOrEqual(triggerBounds!.y);
+  await page.keyboard.press("Escape");
+  await expect(more).toBeFocused();
+  await more.evaluate(element => { element.style.removeProperty("position"); element.style.removeProperty("bottom"); });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await more.click();
+  await page.keyboard.press("Tab");
+  await expect(row.getByRole("button", { name: "绑定项目" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(row.getByRole("button", { name: "发放 Key" })).toBeFocused();
+  await capture(page, testInfo, page.locator(".contact-sync-view"), "contact-sync-more-actions", "更多操作纵向展开，不改变表格行高", "viewport");
   await row.getByRole("button", { name: "发放 Key" }).click();
   await expect(row.locator("details")).not.toHaveAttribute("open");
   const dialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "发放 Key" }) });
@@ -221,12 +277,22 @@ test("contact-sync provisions a selected employee and displays the issued key on
   });
 
   await page.goto("/contact-sync");
+  const provisionButton = page.getByRole("button", { name: "建号", exact: true });
+  await expect(provisionButton).toBeDisabled();
+  await expect(provisionButton).toHaveCSS("cursor", "default");
   const row = page.getByRole("row").filter({ hasText: employee.name });
   await row.getByRole("checkbox", { name: "选择 合成新员工" }).check();
-  await page.getByRole("button", { name: "建号", exact: true }).click();
+  await expect(provisionButton).toBeEnabled();
+  await expect(provisionButton).toHaveCSS("cursor", "pointer");
+  await provisionButton.click();
   const provisionDialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "建号" }) });
   await expect(provisionDialog).toContainText(project.name);
-  await expect(provisionDialog.getByLabel("团队")).toHaveValue("UI Review Team");
+  const teamField = provisionDialog.getByLabel("团队");
+  await expect(teamField).toHaveValue("UI Review Team");
+  await teamField.focus();
+  await expect(teamField).toHaveCSS("outline-style", "none");
+  await expect(teamField).toHaveCSS("box-shadow", /0px 0px 0px 3px/);
+  await expect(teamField).toHaveCSS("border-radius", "11px");
   await capture(page, testInfo, provisionDialog, "contact-sync-provision-review", "核对合成员工和项目后确认建号", "viewport");
   await provisionDialog.getByRole("button", { name: "确认建号" }).click();
   await page.getByRole("button", { name: "发放下一个 Key" }).click();

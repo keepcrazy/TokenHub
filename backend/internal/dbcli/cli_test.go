@@ -3,6 +3,7 @@ package dbcli
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -99,9 +100,18 @@ func TestCommandsOnAdoptedDatabase(t *testing.T) {
 		t.Fatalf("open store: %v", err)
 	}
 
+	wantVersion := int64(0)
+	for _, migration := range server.SchemaMigrationRegistry() {
+		if migration.Dialect != "" && migration.Dialect != "sqlite" {
+			continue
+		}
+		if migration.Version > wantVersion {
+			wantVersion = migration.Version
+		}
+	}
 	code, output := runCLI(t, "status")
-	if code != 0 || !strings.Contains(output, "baseline recorded:   true") || !strings.Contains(output, "current version:     11") {
-		t.Fatalf("status on adopted database: code=%d output=%q", code, output)
+	if code != 0 || !strings.Contains(output, "baseline recorded:   true") || !strings.Contains(output, fmt.Sprintf("current version:     %d", wantVersion)) {
+		t.Fatalf("status on adopted database: code=%d output=%q, want version %d", code, output, wantVersion)
 	}
 	code, output = runCLI(t, "verify")
 	if code != 0 || !strings.Contains(output, "ledger: verified") || !strings.Contains(output, "schema: verified") {

@@ -104,7 +104,7 @@ func (s *Server) finishDirectorySync(job *contactSyncJob, snapshot feishuSnapsho
 		return
 	}
 	if fetchErr == nil && (snapshot.FailedDepartments > 0 || snapshot.Error != "") {
-		fetchErr = fmt.Errorf("Directory snapshot incomplete (%d failures): %s", snapshot.FailedDepartments, snapshot.Error)
+		fetchErr = fmt.Errorf("directory snapshot incomplete (%d failures): %s", snapshot.FailedDepartments, snapshot.Error)
 	}
 	ctx, cancel := context.WithDeadline(context.Background(), job.StartedAt.Add(10*time.Minute))
 	defer cancel()

@@ -154,23 +154,19 @@ func SchemaMigrationRegistry() []dbschema.Migration {
 			StatementBudget:  8,
 			ChecksumOverride: "tokenhub-schema-image-job-worker-instance-v1",
 		},
-		// contact-sync: schema migration registration
 		{
 			Version:          12,
-			Name:             "add-directory-employees",
-			Go:               addDirectoryEmployees,
-			StatementBudget:  8,
-			ChecksumOverride: "tokenhub-schema-directory-employees-v1",
+			Name:             "add-usage-rollup-tables",
+			Go:               usageRollupMigration,
+			StatementBudget:  12,
+			ChecksumOverride: usageRollupSchemaVersion,
 		},
 		{
-			// Persists the contact sync job state so a restart reports the last
-			// run instead of forgetting it, and so an empty snapshot survives a
-			// restart until an operator confirms it.
 			Version:          13,
-			Name:             "add-directory-sync-state",
-			Go:               addDirectorySyncState,
-			StatementBudget:  2,
-			ChecksumOverride: "tokenhub-schema-directory-sync-state-v1",
+			Name:             "add-directory-schema",
+			Go:               addDirectorySchema,
+			StatementBudget:  8,
+			ChecksumOverride: "tokenhub-schema-directory-schema-v1",
 		},
 	}
 }

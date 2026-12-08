@@ -17,3 +17,4 @@ data/*
 !data/provider-catalog.json
 !data/builtin-plugins
 !data/builtin-plugins/**
+.tmp

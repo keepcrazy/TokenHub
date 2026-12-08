@@ -180,7 +180,7 @@ jobs:
         env:
           TEST_POSTGRES_URL: postgresql://tokenhub:tokenhub-e2e-password@localhost:5432/tokenhub_e2e?sslmode=disable
         run: |
-          go test -tags=integration ./internal/server -run '^(TestMultiInstancePostgresE2E|TestPostgresBaselineSQLIsCurrent|TestPostgresFreshStoreAdoptsFromBaselineSQL|TestPostgresMeteringSchemaVerification|TestPostgresSubscriptionOAuthRegistrationMigration|TestPostgresStartupSchemaLockWaitHonorsContext|TestPostgresProviderMonitoringAggregation|TestQuotaBucketMigrationPostgresAddsAttributionColumnBeforeBackfill|TestUserQuotaIsAtomicAcrossPostgresInstances|TestSemanticRoutingPostgresPolicy|TestSemanticRoutingPostgresConcurrentModelEdit|TestJevPostgresResponseBinding)$' -count=1 -v
+          go test -tags=integration ./internal/server -run '^(TestMultiInstancePostgresE2E|TestPostgresBaselineSQLIsCurrent|TestPostgresFreshStoreAdoptsFromBaselineSQL|TestPostgresMeteringSchemaVerification|TestPostgresDirectorySchemaMigration|TestPostgresSubscriptionOAuthRegistrationMigration|TestPostgresStartupSchemaLockWaitHonorsContext|TestPostgresProviderMonitoringAggregation|TestUsageRollupPostgres(MatchesDetailRows|RecomputeStaysReadableForReaders)|TestQuotaBucketMigrationPostgresAddsAttributionColumnBeforeBackfill|TestUserQuotaIsAtomicAcrossPostgresInstances|TestSemanticRoutingPostgresPolicy|TestSemanticRoutingPostgresConcurrentModelEdit|TestJevPostgresResponseBinding)$' -count=1 -v
           go test -tags=integration ./internal/dbschema -run '^TestPostgres' -count=1 -v
 
       - name: Test PostgreSQL reconciliation persistence contract
@@ -307,6 +307,7 @@ jobs:
       - name: Check out v0.5.0 release tag
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          repository: astaxie/TokenHub
           ref: v0.5.0
           path: n15
           persist-credentials: false

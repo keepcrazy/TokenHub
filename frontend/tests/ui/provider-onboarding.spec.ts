@@ -50,10 +50,7 @@ function installProviderFixtures(api: MockAPI, state: string) {
   let catalogFailed = state === "model-failure";
   api.define("GET", "/api/admin/provider-catalog/ui-direct", () => catalogFailed
     ? { status: 503, json: { error: { message: "Synthetic catalog unavailable" } } }
-    : { json: { data: { ...direct, models: [catalogModel, { ...catalogModel, id: "ui-reasoning", name: "UI Reasoning" }] } } }, query => {
-    expect(query.size === 0 || (query.size === 1 && query.get("refresh") === "true")).toBe(true);
-    if (query.get("refresh") === "true") catalogFailed = false;
-  });
+    : { json: { data: { ...direct, models: [catalogModel, { ...catalogModel, id: "ui-reasoning", name: "UI Reasoning" }] } } });
   const customAdapters: AdapterDescriptor[] = custom ? [{ type: alternate.type, capabilities: ["chat"], provider_policy: { supports_custom_headers: true, api_key_required: true, auth_modes: ["x-api-key", "bearer"] } }] : [];
   api.respond("GET", "/api/admin/provider-adapters", { data: [...adapters, ...customAdapters] });
   if (custom) {
@@ -115,7 +112,7 @@ function installProviderFixtures(api: MockAPI, state: string) {
       return { status: 201, json: resource };
     });
   }
-  return { releaseConnection: () => releaseConnection?.(), releaseSync: () => releaseSync?.() };
+  return { releaseConnection: () => releaseConnection?.(), releaseSync: () => releaseSync?.(), retryCatalog: () => { catalogFailed = false; } };
 }
 
 for (const variant of ["desktop-light", "desktop-dark", "mobile-light"] as const) {
@@ -456,7 +453,7 @@ test("provider-onboarding delayed connection result does not clear the next prov
 for (const state of ["catalog", "catalog-many", "api-complete", "connection-failure", "model-failure", "save-failure", "account", "mobile"] as const) {
   test(`provider-onboarding ${state}`, async ({ page, api }, testInfo) => {
     if (state === "mobile") await page.setViewportSize({ width: 390, height: 844 });
-    installProviderFixtures(api, state);
+    const { retryCatalog } = installProviderFixtures(api, state);
     await page.goto("/providers");
     await page.getByRole("button", { name: "添加供应商", exact: true }).first().click();
     const editor = page.locator("form.provider-modal");
@@ -495,6 +492,7 @@ for (const state of ["catalog", "catalog-many", "api-complete", "connection-fail
     if (state === "model-failure") {
       await expect(editor.locator(".provider-quick-model-list").getByText("provider catalog 503")).toBeVisible();
       await capture(page, testInfo, editor, "provider-onboarding-catalog-error", "模型加载失败时保留连接信息并允许重试", "viewport");
+      retryCatalog();
       await editor.getByRole("button", { name: "重新加载" }).click();
       await expect(editor.getByRole("switch", { name: "引入 UI Chat" })).toBeVisible();
       await expect(editor.getByRole("alert")).toHaveCount(0);

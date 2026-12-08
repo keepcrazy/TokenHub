@@ -10,6 +10,11 @@
 }
 
 .contact-sync-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 24px;
   margin: -16px -18px 0;
   padding: 20px 24px;
   border-bottom: 1px solid var(--border);
@@ -22,11 +27,33 @@
   line-height: 1.4;
 }
 
-.contact-sync-heading p {
+.contact-sync-heading > div p {
   margin: 8px 0 0;
   color: var(--ink-2);
   font-size: 14px;
   line-height: 1.6;
+}
+
+.contact-sync-heading .contact-sync-heading-status {
+  max-width: 100%;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.contact-sync-heading-status.is-success::before {
+  content: "✓";
+  margin-right: 8px;
+  color: var(--green);
+}
+
+.contact-sync-heading-status.is-failed::before {
+  content: "!";
+  margin-right: 8px;
+  color: var(--red);
 }
 
 .contact-sync-tabs {
@@ -191,9 +218,7 @@
   line-height: 1.7;
 }
 
-.contact-sync-view button:focus-visible,
-.contact-sync-view input:focus-visible,
-.contact-sync-view select:focus-visible {
+.contact-sync-view button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -211,11 +236,6 @@
 
 .contact-sync-view > .contact-sync-status.is-running {
   border-left-color: var(--accent);
-}
-
-.contact-sync-view > .contact-sync-status.is-success {
-  border-left-color: var(--green, #16803c);
-  color: var(--ink);
 }
 
 .contact-sync-view > .error-text[role="alert"] {
@@ -293,7 +313,11 @@
 }
 
 .contact-sync-more > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   width: fit-content;
+  list-style: none;
   cursor: pointer;
 }
 
@@ -302,10 +326,44 @@
   outline-offset: 2px;
 }
 
-.contact-sync-more[open] > .inline-actions {
+.contact-sync-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.contact-sync-more[open] > summary svg {
+  transform: rotate(180deg);
+}
+
+.contact-sync-actions-menu {
+  position: fixed;
+  z-index: 100;
+  width: max-content;
+  min-width: 160px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.contact-sync-view > .table-scroll td .contact-sync-actions-menu .inline-actions {
   display: grid;
-  gap: 8px;
-  margin-top: 8px;
+  gap: 4px;
+}
+
+.contact-sync-actions-menu .button {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+}
+
+.contact-sync-panel .contact-sync-actions-menu .button {
+  border: 0;
+  background: transparent;
 }
 
 .contact-sync-view > .pagination {

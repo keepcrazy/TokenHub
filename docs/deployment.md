@@ -6,6 +6,16 @@ TokenHub is designed for private deployment with a Go backend, a Next.js admin c
 
 For subscription accounts, see [Subscription and Account Providers](subscription-providers.md) for Node and Claude CLI dependencies, remote OAuth callbacks, and same-instance session requirements.
 
+## Contact sync safety
+
+New API keys issued through contact sync have a daily token limit of 100,000,000 and maximum concurrency of 20. Existing keys are unchanged.
+
+Only existing platform administrators (`admin` and `system_admin`) can use contact-sync APIs. Ordinary linking requires an unbound employee and account; repeating the same pair is idempotent. Replacing a binding requires explicit reconciliation with the old relation supplied.
+
+A sync validates every department and page before committing the directory and successful baseline together. Failed or partial responses preserve previous data. Pagination cycles and excessive pages fail the job. The last successful baseline survives restart; an interrupted running job becomes failed. A valid empty directory waits for administrator confirmation of its exact job ID before changing departure detection. Confirmation does not disable any account automatically.
+
+Departure remediation uses one transaction to disable the bound departed account and all its keys. Disabled owners cannot receive or authenticate with API keys. This implementation assumes one backend instance; distributed sync coordination is deferred. Initial-password behavior remains unchanged.
+
 ## Database Selection
 
 TokenHub supports two database backends:
@@ -372,6 +382,7 @@ Options: `--rebuild`, `--reset` to drop the local database, `--backend-port N`, 
 | `TOKENHUB_FEISHU_APP_ID` | empty | Feishu app ID for contact synchronization |
 | `TOKENHUB_FEISHU_APP_SECRET` | empty | Feishu app secret for contact synchronization |
 | `TOKENHUB_FEISHU_EMAIL_DOMAIN` | `suijin.com` | Email domain used for newly provisioned accounts |
+| `TOKENHUB_CONTACT_SYNC_DEMO` | `false` | Seeds synthetic directory records and enables offline sync; only for an empty test database |
 | `TOKENHUB_RELEASE_REPOSITORY` | `astaxie/TokenHub` | Trusted public GitHub repository used for version checks, in `owner/repository` form |
 | `TOKENHUB_DEPLOYMENT_TYPE` | build-time value | Overrides the deployment type compiled into the binary: `source`, `container` or `native`. The Compose files set `container` |
 | `TOKENHUB_MANAGED_UPDATES` | `false` | Allows a container deployment to perform online update and rollback. A native deployment always allows it |
@@ -409,6 +420,8 @@ Options: `--rebuild`, `--reset` to drop the local database, `--backend-port N`, 
 | `TOKENHUB_METRICS_ENABLED` | `false` | Collect Prometheus metrics and serve `GET /metrics` |
 | `TOKENHUB_METRICS_TOKEN` | empty | Bearer token for `/metrics`; falls back to the admin token when empty |
 | `TOKENHUB_METRICS_PROJECT_LABEL` | `false` | Add `project_id` to gateway metrics; raises series count by the project count |
+| `TOKENHUB_USAGE_ROLLUP` | `true` | Read valid published closed days from daily rollups; merge detail rows for unpublished/invalid days and partial-day intervals without overlap. With no usable buckets or with the switch off, read the whole scope from detail rows; global daily boundaries remain in the dashboard timezone |
+| `TOKENHUB_USAGE_ROLLUP_RUN_TIME` | `04:00` | Daily close and verification of the previous day at HH:MM in the dashboard timezone (00:00–23:59). Startup still catches up missing historical days, validating each day against detail before publishing; failed validation leaves that day on detail reads for a later retry. Nonexistent local times on a daylight-saving transition are skipped until the next valid day |
 | `TOKENHUB_TRACING_ENABLED` | `false` | Export one OpenTelemetry trace per gateway call over OTLP/HTTP |
 | `TOKENHUB_TRACING_ENDPOINT` | empty | Signal-specific OTLP traces URL, used verbatim; for Langfuse `<host>/api/public/otel/v1/traces` |
 | `TOKENHUB_TRACING_HEADERS` | empty | Comma-separated `name=value` export headers; holds a credential |

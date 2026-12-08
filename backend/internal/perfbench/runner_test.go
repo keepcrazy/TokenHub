@@ -16,8 +16,6 @@ import (
 )
 
 func TestRunConcurrentLoadUsesAuthenticatedUniqueRequests(t *testing.T) {
-	t.Parallel()
-
 	var requests atomic.Int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if got := r.Header.Get("authorization"); got != "Bearer benchmark-key" {
@@ -49,7 +47,7 @@ func TestRunConcurrentLoadUsesAuthenticatedUniqueRequests(t *testing.T) {
 		Mode:         perfbench.ModeConcurrency,
 		Concurrency:  2,
 		Duration:     60 * time.Millisecond,
-		Warmup:       10 * time.Millisecond,
+		Warmup:       100 * time.Millisecond,
 		Timeout:      time.Second,
 		RequestBytes: 128,
 	})

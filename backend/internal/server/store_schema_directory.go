@@ -7,6 +7,13 @@ import (
 	"tokenhub/backend/internal/dbschema"
 )
 
+func addDirectorySchema(ctx context.Context, db dbschema.MigrationExecer) error {
+	if err := addDirectoryEmployees(ctx, db); err != nil {
+		return err
+	}
+	return addDirectorySyncState(ctx, db)
+}
+
 func addDirectoryEmployees(ctx context.Context, db dbschema.MigrationExecer) error {
 	for _, statement := range []string{
 		`CREATE TABLE IF NOT EXISTS directory_employees (

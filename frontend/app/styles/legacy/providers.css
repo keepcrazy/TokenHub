@@ -2,17 +2,14 @@
 .provider-config-pane {
   min-width: 0;
 }
-
 .provider-wizard-stepper {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
-
 .provider-wizard-panel {
   margin-bottom: 12px;
   display: grid;
   gap: 12px;
 }
-
 .provider-access-options {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1483,21 +1480,4 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-}
-
-@keyframes provider-onboarding-sync-rotate {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-.provider-onboarding-sync {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-
-.provider-onboarding-sync-status {
-  color: var(--muted, #6b7280);
-  font-size: 12px;
 }

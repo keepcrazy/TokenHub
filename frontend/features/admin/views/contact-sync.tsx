@@ -2,10 +2,12 @@
 
 import { RefreshCw, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ContactSyncActions } from "./contact-sync-actions";
 import { adminFetch, readAdminError } from "../resources/payloads";
 import { loadProvisionProjects, provisionProjectLabel, teamIDForProject } from "../resources/contact-sync-projects";
 import type { AdminUser, ApiContext, AppData, Project } from "../core/types";
-import { tx, formatTranslationTemplate } from "../i18n/runtime";
+import { tx, formatTranslationTemplate, languageLocale } from "../i18n/runtime";
+import { formatTime } from "../domain/formatting";
 
 export type ContactSyncEmployee = {
   id: string;
@@ -39,7 +41,7 @@ type ProvisionPreview = { external_id: string; name: string; username: string; e
 type ProvisionedCredential = Pick<ProvisionResult, "external_id" | "username" | "email" | "initial_password"> & { admin_user_id: string };
 type CredentialDraft = { username: string; email: string; password: string };
 type BatchLinkResult = { external_id: string; name: string; success: boolean; error?: string };
-type ContactSyncJob = { job_id?: string; status: "idle" | "running" | "succeeded" | "failed" | "awaiting_empty_confirmation"; departments?: number; employees?: number; failed_departments?: number; error?: string };
+type ContactSyncJob = { job_id?: string; status: "idle" | "running" | "succeeded" | "failed" | "awaiting_empty_confirmation"; departments?: number; employees?: number; failed_departments?: number; finished_at?: string; error?: string };
 
 export function ContactSyncView({ api, data, onNotice }: { api: ApiContext; data: AppData; onNotice: (message: string) => void }) {
   const [candidates, setCandidates] = useState<ContactSyncCandidate[]>([]);
@@ -119,7 +121,6 @@ export function ContactSyncView({ api, data, onNotice }: { api: ApiContext; data
         if (!active) return;
         setSyncJob(job);
         if (job.status === "succeeded") setHasSuccessfulSync(true);
-        if (job.status === "failed") setError(formatTranslationTemplate(tx("同步失败：{error}"), { error: job.error ?? tx("未知错误") }));
       } catch (cause) {
         if (active) setError(cause instanceof Error ? cause.message : tx("读取同步状态失败"));
       }
@@ -140,8 +141,6 @@ export function ContactSyncView({ api, data, onNotice }: { api: ApiContext; data
         if (next.status === "succeeded") {
           setHasSuccessfulSync(true);
           await load();
-        } else if (next.status === "failed") {
-          setError(formatTranslationTemplate(tx("同步失败：{error}"), { error: next.error ?? tx("未知错误") }));
         } else if (next.status === "running") {
           timer = window.setTimeout(() => { void poll(); }, 1000);
         }
@@ -193,7 +192,6 @@ export function ContactSyncView({ api, data, onNotice }: { api: ApiContext; data
       setSyncJob(job);
       if (job.status === "succeeded") { setHasSuccessfulSync(true); await load(); }
       if (confirmEmptyJobID) emptySyncDialogRef.current?.close();
-      if (job.status === "failed") setError(formatTranslationTemplate(tx("同步失败：{error}"), { error: job.error ?? tx("未知错误") }));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : tx("启动通讯录同步失败"));
     } finally {
@@ -505,6 +503,7 @@ export function ContactSyncView({ api, data, onNotice }: { api: ApiContext; data
   const stateLabels = { matched: tx("已绑定"), suggested: tx("待确认"), new: tx("新增"), departed: tx("已离职"), unseen: tx("从未出现") };
   const departedOwnerID = departedTarget?.employee?.admin_user_id ?? departedTarget?.admin_user?.id ?? "";
   const departedKeys = data.keys.filter((key) => key.owner_user_id === departedOwnerID);
+  const count = (value?: number) => new Intl.NumberFormat(languageLocale()).format(value ?? 0);
   const departedRemainingKeys = departedKeys.filter((key) => key.status !== "disabled" && key.status !== "revoked");
   const reconcileRows = candidates.filter((candidate) => {
     if (!candidate.employee || (candidate.state !== "new" && candidate.state !== "suggested") || !reconcileTarget?.admin_user?.id) return false;
@@ -519,6 +518,8 @@ export function ContactSyncView({ api, data, onNotice }: { api: ApiContext; data
         <h2>{tx("通讯录同步")}</h2>
         <p>{tx("同步飞书通讯录员工，并管理账号绑定与 Key。")}</p>
       </div>
+      {syncJob?.status === "succeeded" ? <p className="contact-sync-heading-status is-success" role="status">{formatTranslationTemplate(tx("上次同步成功 · {time} · {employees} 名员工"), { time: formatTime(syncJob.finished_at ?? ""), employees: count(syncJob.employees) })}{(syncJob.failed_departments ?? 0) > 0 ? ` · ${formatTranslationTemplate(tx("失败部门 {failed}"), { failed: count(syncJob.failed_departments) })}` : ""}</p> : null}
+      {syncJob?.status === "failed" ? <p className="contact-sync-heading-status is-failed" role="alert">{formatTranslationTemplate(tx("上次同步失败 · {time} · {error}"), { time: formatTime(syncJob.finished_at ?? ""), error: syncJob.error || tx("未知错误") })}</p> : null}
     </div>
     <div className="contact-sync-tabs" role="group" aria-label={tx("通讯录状态")}>
       {(["new", "existing", "unseen"] as const).map((value) => <button
@@ -539,7 +540,7 @@ export function ContactSyncView({ api, data, onNotice }: { api: ApiContext; data
       <button className="button primary contact-sync-run" disabled={busy || loading || syncJob?.status === "running"} onClick={() => void startSync()} type="button"><RefreshCw size={17} aria-hidden="true" />{syncJob?.status === "running" ? tx("同步中…") : tx("开始同步")}</button>
     </div>
 
-     {syncJob?.status === "running" ? <p className="contact-sync-status is-running" role="status">{formatTranslationTemplate(tx("同步中：{departments} 个部门，{employees} 名员工，失败 {failed}"), { departments: String(syncJob.departments ?? 0), employees: String(syncJob.employees ?? 0), failed: String(syncJob.failed_departments ?? 0) })}</p> : syncJob?.status === "succeeded" ? <p className="contact-sync-status is-success" role="status">{formatTranslationTemplate(tx("同步完成：{employees} 名员工，失败部门 {failed}"), { employees: String(syncJob.employees ?? 0), failed: String(syncJob.failed_departments ?? 0) })}</p> : null}
+     {syncJob?.status === "running" ? <p className="contact-sync-status is-running" role="status">{formatTranslationTemplate(tx("同步中：{departments} 个部门，{employees} 名员工，失败 {failed}"), { departments: count(syncJob.departments), employees: count(syncJob.employees), failed: count(syncJob.failed_departments) })}</p> : null}
      {syncJob?.status === "awaiting_empty_confirmation" ? <div className="contact-sync-status" role="alert"><p>{tx("本次通讯录为 0 人，尚未更新数据。确认前继续使用上次成功结果，不据此判定离职或停用。")}</p><button className="button" disabled={busy || !syncJob.job_id} onClick={() => emptySyncDialogRef.current?.showModal()} type="button">{tx("审查空通讯录")}</button></div> : null}
      <dialog aria-labelledby="contact-sync-empty-title" className="modal" ref={emptySyncDialogRef}><form method="dialog"><button aria-label={tx("关闭")} className="button" type="submit">×</button></form><h2 id="contact-sync-empty-title">{tx("确认空通讯录")}</h2><p>{tx("确认后将以本次 0 人结果作为离职判断依据，已有员工可能全部被标记为离职；不会自动停用账号或 Key。")}</p>{error ? <p className="error-text" role="alert">{error}</p> : null}<div className="inline-actions"><button className="button" onClick={() => emptySyncDialogRef.current?.close()} type="button">{tx("取消")}</button><button className="button primary" disabled={busy || syncJob?.status !== "awaiting_empty_confirmation" || !syncJob.job_id} onClick={() => void startSync(syncJob?.job_id)} type="button">{tx("确认采用空通讯录")}</button></div></dialog>
     {error ? <p className="error-text" role="alert">{error}</p> : null}
@@ -549,8 +550,8 @@ export function ContactSyncView({ api, data, onNotice }: { api: ApiContext; data
        <form method="dialog"><button aria-label={tx("关闭")} className="button" type="submit">×</button></form>
        <h2>{tx("建号")}</h2>
        <p>{formatTranslationTemplate(tx("已选择 {count} 人"), { count: String(selectedRows.length) })}</p>
-       <label>{tx("发放项目")}<select onChange={(event) => setProjectID(event.target.value)} value={projectID}><option value="">{tx("选择项目")}</option>{projects.map((project) => <option key={project.id} value={project.id}>{provisionProjectLabel(project, teams)}</option>)}</select></label>
-       <label>{tx("团队")}<input readOnly value={provisionTeamName} /></label>
+       <label className="field"><span>{tx("发放项目")}</span><select onChange={(event) => setProjectID(event.target.value)} value={projectID}><option value="">{tx("选择项目")}</option>{projects.map((project) => <option key={project.id} value={project.id}>{provisionProjectLabel(project, teams)}</option>)}</select></label>
+       <label className="field"><span>{tx("团队")}</span><input readOnly value={provisionTeamName} /></label>
        {previewLoading ? <p>{tx("加载中…")}</p> : previewError ? <p className="error-text" role="alert">{previewError}</p> : <><p>{tx("以下为建号前预览，确认后才会保存；若期间账号或邮箱被占用，建号时会逐条报错。")}</p><div className="table-scroll contact-sync-preview"><table><thead><tr><th>{tx("员工")}</th><th>{tx("用户名")}</th><th>{tx("邮箱")}</th><th>{tx("初始密码")}</th></tr></thead><tbody>{previews.map((item) => <tr key={item.external_id}><td>{item.name}</td><td><input aria-label={`${item.name} ${tx("用户名")}`} onChange={(event) => editPreview(item.external_id, "username", event.target.value)} value={item.username} /></td><td><input aria-label={`${item.name} ${tx("邮箱")}`} onChange={(event) => editPreview(item.external_id, "email", event.target.value)} type="email" value={item.email} /></td><td><input aria-label={`${item.name} ${tx("初始密码")}`} onChange={(event) => editPreview(item.external_id, "password", event.target.value)} value={item.password} /></td></tr>)}</tbody></table></div></>}
        <div className="inline-actions"><button className="button" onClick={() => provisionDialogRef.current?.close()} type="button">{tx("取消")}</button><button className="button primary" disabled={busy || previewLoading || !!previewError || previews.length === 0 || previews.length !== selectedRows.length || !projectID || previews.some((item) => !item.username.trim() || !item.email.trim() || !item.password)} onClick={() => void provisionSelected()} type="button">{busy ? tx("处理中…") : tx("确认建号")}</button></div>
      </dialog>
@@ -568,7 +569,7 @@ export function ContactSyncView({ api, data, onNotice }: { api: ApiContext; data
     {loading ? <p role="status">{tx("加载中…")}</p> : rows.length === 0 ? <div className="contact-sync-empty"><Search size={24} aria-hidden="true" /><strong>{query ? tx("当前分类下无匹配记录") : tx("当前分类暂无记录")}</strong><p>{query ? tx("请尝试其他姓名、工号、账号或邮箱。") : tx("点击“开始同步”获取最新通讯录，或切换分类查看其他员工。")}</p>{query ? <button className="button secondary" onClick={() => { setQuery(""); setPages({ new: 1, existing: 1, unseen: 1 }); }} type="button">{tx("清空搜索")}</button> : null}</div> : <div className="table-scroll"><table><thead><tr><th>{tab !== "unseen" ? <input aria-label={tx("全选本页")} checked={allPageSelected} disabled={selectablePageRows.length === 0 || busy} onChange={togglePageSelection} type="checkbox" /> : tx("选择")}</th><th>{tx("姓名")}</th><th>{tx("工号")}</th><th>{tx("部门")}</th><th>{tx("账号")}</th><th>{tx("Key 数")}</th><th>{tx("判定")}</th><th>{tx("操作")}</th></tr></thead><tbody>{pageRows.map((candidate) => {
       const employee = candidate.employee;
       const name = employee?.name ?? candidate.admin_user?.name ?? "";
-      return <tr key={`${candidate.state}-${employee?.external_id ?? candidate.admin_user?.id}`}><td>{employee && (candidate.state === "new" || (candidate.state === "suggested" && linkableExternalIDs.has(employee.external_id))) ? <input aria-label={`${tx("选择")} ${name}`} checked={selected.includes(employee.external_id)} onChange={() => toggleSelected(employee.external_id)} type="checkbox" /> : null}</td><td>{name}</td><td>{employee?.employee_no ?? ""}</td><td>{employee?.department_path ?? ""}</td><td>{employee?.username ?? candidate.admin_user?.username ?? ""}</td><td>{candidate.key_count}</td><td>{stateLabels[candidate.state]}</td><td>{tab !== "new" ? <details className="contact-sync-more" onKeyDown={(event) => { if (event.key === "Escape") { event.currentTarget.open = false; event.currentTarget.querySelector("summary")?.focus(); } }}><summary className="button">{tx("更多操作")}</summary><div onClick={(event) => { const menu = event.currentTarget.closest("details"); if (menu) menu.open = false; }}>{candidate.state === "departed" ? <div className="inline-actions"><button className="button" disabled={busy || disabledUserIDs.includes(employee?.admin_user_id ?? candidate.admin_user?.id ?? "")} onClick={() => { setDepartedTarget(candidate); departedDialogRef.current?.showModal(); }} type="button">{disabledUserIDs.includes(employee?.admin_user_id ?? candidate.admin_user?.id ?? "") ? tx("已停用") : tx("查看离职处置")}</button><button className="button" disabled={busy} onClick={() => { setReconcileTarget(candidate); setReconcileQuery(""); reconcileDialogRef.current?.showModal(); }} type="button">{tx("人工认领")}</button></div> : candidate.state === "unseen" ? <button className="button" disabled={busy} onClick={() => { setReconcileTarget(candidate); setReconcileQuery(""); reconcileDialogRef.current?.showModal(); }} type="button">{tx("人工认领")}</button> : candidate.state === "suggested" ? <div className="inline-actions"><button className="button" disabled={busy || candidate.match_candidates?.length !== 1 || !linkableExternalIDs.has(employee?.external_id ?? "")} onClick={() => void linkCandidate(candidate)} type="button">{tx("绑定")}</button><button className="button" disabled={busy} onClick={() => { if (employee) { setSelected([employee.external_id]); setTab("new"); } }} type="button">{tx("建号")}</button></div> : candidate.state === "matched" ? <div className="inline-actions"><button className="button" disabled={busy || !employee?.admin_user_id} onClick={() => openBindTarget(candidate)} type="button">{tx("绑定项目")}</button><button className="button" disabled={busy || !employee?.admin_user_id} onClick={() => openIssueTarget(candidate)} type="button">{tx("发放 Key")}</button></div> : null}</div></details> : null}</td></tr>;
+      return <tr key={`${candidate.state}-${employee?.external_id ?? candidate.admin_user?.id}`}><td>{employee && (candidate.state === "new" || (candidate.state === "suggested" && linkableExternalIDs.has(employee.external_id))) ? <input aria-label={`${tx("选择")} ${name}`} checked={selected.includes(employee.external_id)} onChange={() => toggleSelected(employee.external_id)} type="checkbox" /> : null}</td><td>{name}</td><td>{employee?.employee_no ?? ""}</td><td>{employee?.department_path ?? ""}</td><td>{employee?.username ?? candidate.admin_user?.username ?? ""}</td><td>{candidate.key_count}</td><td>{stateLabels[candidate.state]}</td><td>{tab !== "new" ? <ContactSyncActions name={name}>{candidate.state === "departed" ? <div className="inline-actions"><button className="button" disabled={busy || disabledUserIDs.includes(employee?.admin_user_id ?? candidate.admin_user?.id ?? "")} onClick={() => { setDepartedTarget(candidate); departedDialogRef.current?.showModal(); }} type="button">{disabledUserIDs.includes(employee?.admin_user_id ?? candidate.admin_user?.id ?? "") ? tx("已停用") : tx("查看离职处置")}</button><button className="button" disabled={busy} onClick={() => { setReconcileTarget(candidate); setReconcileQuery(""); reconcileDialogRef.current?.showModal(); }} type="button">{tx("人工认领")}</button></div> : candidate.state === "unseen" ? <button className="button" disabled={busy} onClick={() => { setReconcileTarget(candidate); setReconcileQuery(""); reconcileDialogRef.current?.showModal(); }} type="button">{tx("人工认领")}</button> : candidate.state === "suggested" ? <div className="inline-actions"><button className="button" disabled={busy || candidate.match_candidates?.length !== 1 || !linkableExternalIDs.has(employee?.external_id ?? "")} onClick={() => void linkCandidate(candidate)} type="button">{tx("绑定")}</button><button className="button" disabled={busy} onClick={() => { if (employee) { setSelected([employee.external_id]); setTab("new"); } }} type="button">{tx("建号")}</button></div> : candidate.state === "matched" ? <div className="inline-actions"><button className="button" disabled={busy || !employee?.admin_user_id} onClick={() => openBindTarget(candidate)} type="button">{tx("绑定项目")}</button><button className="button" disabled={busy || !employee?.admin_user_id} onClick={() => openIssueTarget(candidate)} type="button">{tx("发放 Key")}</button></div> : null}</ContactSyncActions> : null}</td></tr>;
     })}</tbody></table></div>}
      {!loading ? <div className="pagination">
        <div className="pagination-summary">{formatTranslationTemplate(tx("显示第 {start}-{end} 条，共 {total} 条"), { start: String(rows.length ? pageOffset + 1 : 0), end: String(Math.min(pageOffset + contactSyncPageSize, rows.length)), total: String(rows.length) })}</div>

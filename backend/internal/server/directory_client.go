@@ -106,10 +106,10 @@ func (p *feishuPage[T]) UnmarshalJSON(data []byte) error {
 	}
 	items := bytes.TrimSpace(raw.Items)
 	if len(items) == 0 || items[0] != '[' {
-		return errors.New("Feishu page items must be an explicit array")
+		return errors.New("feishu page items must be an explicit array")
 	}
 	if raw.HasMore == nil {
-		return errors.New("Feishu page has_more must be an explicit boolean")
+		return errors.New("feishu page has_more must be an explicit boolean")
 	}
 	if err := json.Unmarshal(items, &p.Items); err != nil {
 		return err
@@ -139,7 +139,7 @@ func (c *feishuClient) tenantAccessToken(ctx context.Context) (string, error) {
 		return c.token, nil
 	}
 	if strings.TrimSpace(c.appID) == "" || strings.TrimSpace(c.appSecret) == "" {
-		return "", errors.New("Feishu app credentials are not configured")
+		return "", errors.New("feishu app credentials are not configured")
 	}
 
 	endpoint, err := c.endpoint("/auth/v3/tenant_access_token/internal", nil)
@@ -164,13 +164,13 @@ func (c *feishuClient) tenantAccessToken(ctx context.Context) (string, error) {
 		return "", err
 	}
 	if result.Code == nil {
-		return "", errors.New("Feishu tenant token response is missing code")
+		return "", errors.New("feishu tenant token response is missing code")
 	}
 	if *result.Code != 0 {
-		return "", fmt.Errorf("Feishu tenant token error %d: %s", *result.Code, result.Msg)
+		return "", fmt.Errorf("feishu tenant token error %d: %s", *result.Code, result.Msg)
 	}
 	if result.TenantAccessToken == "" || result.Expire <= 0 {
-		return "", errors.New("Feishu tenant token response is incomplete")
+		return "", errors.New("feishu tenant token response is incomplete")
 	}
 	c.token = result.TenantAccessToken
 	c.tokenExpires = c.now().Add(time.Duration(result.Expire) * time.Second)
@@ -199,12 +199,12 @@ func (c *feishuClient) listDepartments(ctx context.Context, parentID string) ([]
 			return out, nil
 		}
 		if page.PageToken == "" || seenTokens[page.PageToken] {
-			return nil, errors.New("Feishu department pagination returned an invalid page token")
+			return nil, errors.New("feishu department pagination returned an invalid page token")
 		}
 		seenTokens[page.PageToken] = true
 		pageToken = page.PageToken
 	}
-	return nil, fmt.Errorf("Feishu pagination exceeded %d pages", feishuMaxPages)
+	return nil, fmt.Errorf("feishu pagination exceeded %d pages", feishuMaxPages)
 }
 
 func (c *feishuClient) listUsers(ctx context.Context, departmentID string) ([]feishuUser, error) {
@@ -230,12 +230,12 @@ func (c *feishuClient) listUsers(ctx context.Context, departmentID string) ([]fe
 			return out, nil
 		}
 		if page.PageToken == "" || seenTokens[page.PageToken] {
-			return nil, errors.New("Feishu user pagination returned an invalid page token")
+			return nil, errors.New("feishu user pagination returned an invalid page token")
 		}
 		seenTokens[page.PageToken] = true
 		pageToken = page.PageToken
 	}
-	return nil, fmt.Errorf("Feishu pagination exceeded %d pages", feishuMaxPages)
+	return nil, fmt.Errorf("feishu pagination exceeded %d pages", feishuMaxPages)
 }
 
 func (c *feishuClient) get(ctx context.Context, path string, query url.Values, target any) error {
@@ -270,13 +270,13 @@ func (c *feishuClient) get(ctx context.Context, path string, query url.Values, t
 			return err
 		}
 		if result.Code == nil {
-			return errors.New("Feishu API response is missing code")
+			return errors.New("feishu API response is missing code")
 		}
 		if *result.Code != 0 {
-			return fmt.Errorf("Feishu API error %d: %s", *result.Code, result.Msg)
+			return fmt.Errorf("feishu API error %d: %s", *result.Code, result.Msg)
 		}
 		if len(result.Data) == 0 || string(result.Data) == "null" {
-			return errors.New("Feishu API response is missing data")
+			return errors.New("feishu API response is missing data")
 		}
 		if err := json.Unmarshal(result.Data, target); err != nil {
 			return fmt.Errorf("decode Feishu %s response: %w", path, err)
@@ -313,9 +313,9 @@ func decodeFeishuResponse(resp *http.Response, target any) error {
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		if retryableFeishuStatus(resp.StatusCode) {
-			return fmt.Errorf("Feishu HTTP status %d after retries", resp.StatusCode)
+			return fmt.Errorf("feishu HTTP status %d after retries", resp.StatusCode)
 		}
-		return fmt.Errorf("Feishu HTTP status %d", resp.StatusCode)
+		return fmt.Errorf("feishu HTTP status %d", resp.StatusCode)
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(target); err != nil {
 		return fmt.Errorf("decode Feishu response: %w", err)
@@ -466,16 +466,6 @@ func containsFeishuString(values []string, value string) bool {
 		}
 	}
 	return false
-}
-
-// Keep stable ordering for tests, summaries and callers that serialize a snapshot.
-func (s feishuSnapshot) sortedDepartmentIDs() []string {
-	ids := make([]string, 0, len(s.Departments))
-	for id := range s.Departments {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	return ids
 }
 
 func (s feishuSnapshot) sortedEmployeeIDs() []string {

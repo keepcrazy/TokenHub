@@ -102,12 +102,3 @@ func nextUniqueIdentifier(base string, used []string) string {
 	}
 	return base + strconv.Itoa(maxSuffix+1)
 }
-
-func containsExact(values []string, wanted string) bool {
-	for _, value := range values {
-		if strings.EqualFold(strings.TrimSpace(value), wanted) {
-			return true
-		}
-	}
-	return false
-}

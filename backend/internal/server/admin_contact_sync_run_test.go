@@ -30,7 +30,7 @@ func TestContactSyncRunWithoutCredentialsFailsWithoutFeishuRequest(t *testing.T)
 			t.Fatal(err)
 		}
 		if job.Status == "failed" {
-			if job.Error != "Feishu app credentials are not configured" {
+			if job.Error != "feishu app credentials are not configured" {
 				t.Fatalf("failure reason = %q", job.Error)
 			}
 			if job.Departments != 0 || job.Employees != 0 {

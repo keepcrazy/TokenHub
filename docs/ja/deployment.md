@@ -6,6 +6,16 @@ TokenHub は、Go バックエンド、Next.js 管理コンソール、SQLite �
 
 サブスクリプションアカウントでは、[サブスクリプションとアカウント Provider](subscription-providers.md)で Node と Claude CLI の依存関係、リモート OAuth コールバック、同一インスタンスのセッション要件を確認してください。
 
+## 連絡先同期の安全規則
+
+連絡先同期から新規発行する API キーは、日次トークン上限が 100,000,000、最大同時実行数が 20 です。既存のキーは変更されません。
+
+既存のプラットフォーム管理者（`admin` と `system_admin`）だけが連絡先同期 API を使用できます。通常の紐付けでは従業員とアカウントが他の関係で使用されていないことが必要です。同じ組み合わせの再送は冪等です。関係の置き換えには、以前の関係を指定した明示的な手動確認が必要です。
+
+同期は全部門と全ページを検証してから、連絡先と成功基準を同じトランザクションで保存します。失敗や部分的な失敗では以前のデータを維持します。ページの循環や上限超過は失敗となります。最後の成功基準は再起動後に復元され、中断された実行中のタスクは失敗になります。有効な空の連絡先は、管理者が該当ジョブ ID を確認してから退職判定に反映されます。確認してもアカウントは自動で無効化されません。
+
+退職対応では、紐付け済みの退職者アカウントと全キーを同じトランザクションで無効化します。無効な所有者へのキー発行とキー認証は拒否されます。現在は単一バックエンドを前提とし、分散同期の調整は延期しています。初期パスワードの動作は変更していません。
+
 ## データベースの選択
 
 TokenHub は 2 種類のデータベースバックエンドをサポートしています。
@@ -372,6 +382,7 @@ docker inspect --format 'memory={{.HostConfig.Memory}} memory_swap={{.HostConfig
 | `TOKENHUB_FEISHU_APP_ID` | 空 | Feishu アドレス帳同期のアプリ ID |
 | `TOKENHUB_FEISHU_APP_SECRET` | 空 | Feishu アドレス帳同期のアプリシークレット |
 | `TOKENHUB_FEISHU_EMAIL_DOMAIN` | `suijin.com` | 新規作成アカウントに使用するメールドメイン |
+| `TOKENHUB_CONTACT_SYNC_DEMO` | `false` | 合成連絡先レコードを投入しオフライン同期を有効化します。空のテストデータベース専用です |
 | `TOKENHUB_RELEASE_REPOSITORY` | `astaxie/TokenHub` | バージョン確認に使用する信頼済み公開 GitHub リポジトリ。形式は `owner/repository` |
 | `TOKENHUB_DEPLOYMENT_TYPE` | ビルド時の値 | バイナリに埋め込まれたデプロイ種別を上書きします: `source`、`container`、`native`。Compose ファイルは `container` を設定します |
 | `TOKENHUB_MANAGED_UPDATES` | `false` | コンテナデプロイでオンライン更新とロールバックを許可します。ネイティブデプロイでは常に許可されます |
@@ -409,6 +420,8 @@ docker inspect --format 'memory={{.HostConfig.Memory}} memory_swap={{.HostConfig
 | `TOKENHUB_METRICS_ENABLED` | `false` | Prometheus メトリクスを収集し `GET /metrics` を提供 |
 | `TOKENHUB_METRICS_TOKEN` | 空 | `/metrics` の Bearer トークン。空の場合は管理者トークンにフォールバック |
 | `TOKENHUB_METRICS_PROJECT_LABEL` | `false` | ゲートウェイメトリクスに `project_id` を追加。プロジェクト数だけ系列数が増加 |
+| `TOKENHUB_USAGE_ROLLUP` | `true` | グローバル利用状況の内訳・時系列・集計では、有効な公開済みの完了日を日次ロールアップから読み、未公開・無効な日と日未満の区間は明細から重複なく結合する。利用可能な集計がない場合や無効化時は全範囲を明細から読む。グローバルの日境界は常にダッシュボードのタイムゾーンに従う |
+| `TOKENHUB_USAGE_ROLLUP_RUN_TIME` | `04:00` | ダッシュボードのタイムゾーンで毎日 HH:MM（00:00–23:59）に前日分を締め切って検証する。起動時には未集計の過去の日付も補完し、日ごとに明細と照合してから公開する。検証に失敗した日は明細を読み、次回再試行する。夏時間への移行で存在しない現地時刻は、その日を飛ばして次の有効な日を待つ |
 | `TOKENHUB_TRACING_ENABLED` | `false` | ゲートウェイ呼び出しごとに 1 本の OpenTelemetry トレースを OTLP/HTTP でエクスポート |
 | `TOKENHUB_TRACING_ENDPOINT` | 空 | シグナル固有の OTLP traces URL。そのまま使用。Langfuse は `<host>/api/public/otel/v1/traces` |
 | `TOKENHUB_TRACING_HEADERS` | 空 | カンマ区切りの `name=value` エクスポートヘッダー。資格情報を含む |

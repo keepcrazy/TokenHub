@@ -49,6 +49,9 @@ func TestContactSyncIssueKeyReturnsPlaintextOnceAndUsesBoundProject(t *testing.T
 	if keys[0].KeyHash == payload.APIKey {
 		t.Fatal("stored key must not contain plaintext")
 	}
+	if got, want := keys[0].Limits, (QuotaLimits{DailyTokens: 100_000_000, MaxConcurrency: 20}); got != want {
+		t.Fatalf("issued key limits = %+v, want %+v", got, want)
+	}
 }
 
 func TestContactSyncIssueKeyAddsNameSuffixAndAcceptsProjectOverride(t *testing.T) {

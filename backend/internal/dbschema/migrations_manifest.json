@@ -97,21 +97,21 @@
     },
     {
       "version": 12,
-      "name": "add-directory-employees",
+      "name": "add-usage-rollup-tables",
       "phase": "expand",
       "dialect": "",
-      "checksum": "tokenhub-schema-directory-employees-v1",
+      "checksum": "tokenhub-schema-usage-rollup-v1",
       "lock_timeout_seconds": 30,
-      "statement_budget": 8
+      "statement_budget": 12
     },
     {
       "version": 13,
-      "name": "add-directory-sync-state",
+      "name": "add-directory-schema",
       "phase": "expand",
       "dialect": "",
-      "checksum": "tokenhub-schema-directory-sync-state-v1",
+      "checksum": "tokenhub-schema-directory-schema-v1",
       "lock_timeout_seconds": 30,
-      "statement_budget": 2
+      "statement_budget": 8
     }
   ]
 }

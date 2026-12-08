@@ -135,7 +135,7 @@ func (s *Server) runContactSync(job *contactSyncJob) {
 		return
 	}
 	if strings.TrimSpace(s.config.FeishuAppID) == "" || strings.TrimSpace(s.config.FeishuAppSecret) == "" {
-		s.finishDirectorySync(job, feishuSnapshot{}, fmt.Errorf("Feishu app credentials are not configured"))
+		s.finishDirectorySync(job, feishuSnapshot{}, fmt.Errorf("feishu app credentials are not configured"))
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
@@ -143,7 +143,7 @@ func (s *Server) runContactSync(job *contactSyncJob) {
 	snapshot := newFeishuClient(s.config.FeishuAppID, s.config.FeishuAppSecret).fetchSnapshot(ctx)
 	err := ctx.Err()
 	if err == nil && (snapshot.FailedDepartments > 0 || snapshot.Error != "") {
-		err = fmt.Errorf("Directory snapshot incomplete (%d failures): %s", snapshot.FailedDepartments, snapshot.Error)
+		err = fmt.Errorf("directory snapshot incomplete (%d failures): %s", snapshot.FailedDepartments, snapshot.Error)
 	}
 	s.finishDirectorySync(job, snapshot, err)
 }
