@@ -422,6 +422,9 @@ func (s *GormStore) CreateAPIKey(projectID string, key APIKey, rawSecret string)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if err := activeAPIKeyOwner(s.db, key.OwnerUserID); err != nil {
+		return APIKey{}, "", err
+	}
 	if err := s.db.First(&Project{}, "id = ?", projectID).Error; err != nil {
 		return APIKey{}, "", notFound(err, "project_not_found", "Project not found")
 	}
@@ -460,7 +463,12 @@ func (s *GormStore) CreateAPIKey(projectID string, key APIKey, rawSecret string)
 		key.CreatedAt = now
 	}
 	key.AllowedModels = AllowedModelSet(key.Allowed)
-	if err := s.db.Create(&key).Error; err != nil {
+	if err := s.db.Transaction(func(tx *gorm.DB) error {
+		if err := lockActiveAPIKeyOwner(tx, key.OwnerUserID); err != nil {
+			return err
+		}
+		return tx.Create(&key).Error
+	}); err != nil {
 		return APIKey{}, "", writeConflict(err, "api_key_conflict", "API key already exists")
 	}
 	return publicKey(key), rawSecret, nil
@@ -578,6 +586,11 @@ func (s *GormStore) UpdateAPIKey(id string, patch APIKey) (APIKey, error) {
 		if patch.ExpiresAt != nil {
 			key.ExpiresAt = patch.ExpiresAt
 		}
+		if key.Status == StatusActive {
+			if err := lockActiveAPIKeyOwner(tx, key.OwnerUserID); err != nil {
+				return err
+			}
+		}
 		return tx.Omit("LastUsedAt").Save(&key).Error
 	})
 	if err != nil {
@@ -620,6 +633,9 @@ func (s *GormStore) RotateAPIKey(id string, graceUntil *time.Time) (APIKey, stri
 		}
 		if err := tx.First(&oldKey, "id = ?", id).Error; err != nil {
 			return notFound(err, "api_key_not_found", "API key not found")
+		}
+		if err := lockActiveAPIKeyOwner(tx, oldKey.OwnerUserID); err != nil {
+			return err
 		}
 		hydrateAPIKey(&oldKey)
 		now := time.Now().UTC()
@@ -703,6 +719,9 @@ func (s *GormStore) ValidateAPIKey(rawSecret string, clientIP string) (Project, 
 	err := s.withReadSnapshot(func(tx *gorm.DB) error {
 		if err := tx.First(&key, "key_hash = ?", HashSecret(rawSecret)).Error; err != nil {
 			return ErrInvalidAPIKey
+		}
+		if err := activeAPIKeyOwner(tx, key.OwnerUserID); err != nil {
+			return ErrAPIKeyDisabled
 		}
 		hydrateAPIKey(&key)
 		now := time.Now().UTC()

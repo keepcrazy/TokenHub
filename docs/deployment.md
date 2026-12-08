@@ -6,6 +6,16 @@ TokenHub is designed for private deployment with a Go backend, a Next.js admin c
 
 For subscription accounts, see [Subscription and Account Providers](subscription-providers.md) for Node and Claude CLI dependencies, remote OAuth callbacks, and same-instance session requirements.
 
+## Contact sync safety
+
+New API keys issued through contact sync have a daily token limit of 100,000,000 and maximum concurrency of 20. Existing keys are unchanged.
+
+Only existing platform administrators (`admin` and `system_admin`) can use contact-sync APIs. Ordinary linking requires an unbound employee and account; repeating the same pair is idempotent. Replacing a binding requires explicit reconciliation with the old relation supplied.
+
+A sync validates every department and page before committing the directory and successful baseline together. Failed or partial responses preserve previous data. Pagination cycles and excessive pages fail the job. The last successful baseline survives restart; an interrupted running job becomes failed. A valid empty directory waits for administrator confirmation of its exact job ID before changing departure detection. Confirmation does not disable any account automatically.
+
+Both previously linked accounts missing from the directory and accounts never seen in it can be manually reconciled or deactivated. Only explicit confirmation disables the account and all its keys in one transaction; absence alone is not proof of departure. Disabled owners cannot receive or authenticate with API keys. This implementation assumes one backend instance; distributed sync coordination is deferred. Initial-password behavior remains unchanged.
+
 ## Database Selection
 
 TokenHub supports two database backends:
@@ -369,6 +379,9 @@ Options: `--rebuild`, `--reset` to drop the local database, `--backend-port N`, 
 | `TOKENHUB_ENV` | `prod` | Runtime environment label |
 | `TOKENHUB_HTTP_ADDR` | `:8080` | Backend listen address |
 | `TOKENHUB_PUBLIC_BASE_URL` | `http://localhost:8080` | Public backend URL shown to users |
+| `TOKENHUB_FEISHU_APP_ID` | empty | Feishu app ID for contact synchronization |
+| `TOKENHUB_FEISHU_APP_SECRET` | empty | Feishu app secret for contact synchronization |
+| `TOKENHUB_FEISHU_EMAIL_DOMAIN` | `suijin.com` | Email domain used for newly provisioned accounts |
 | `TOKENHUB_RELEASE_REPOSITORY` | `astaxie/TokenHub` | Trusted public GitHub repository used for version checks, in `owner/repository` form |
 | `TOKENHUB_DEPLOYMENT_TYPE` | build-time value | Overrides the deployment type compiled into the binary: `source`, `container` or `native`. The Compose files set `container` |
 | `TOKENHUB_MANAGED_UPDATES` | `false` | Allows a container deployment to perform online update and rollback. A native deployment always allows it |

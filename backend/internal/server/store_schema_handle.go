@@ -161,6 +161,13 @@ func SchemaMigrationRegistry() []dbschema.Migration {
 			StatementBudget:  12,
 			ChecksumOverride: usageRollupSchemaVersion,
 		},
+		{
+			Version:          13,
+			Name:             "add-directory-schema",
+			Go:               addDirectorySchema,
+			StatementBudget:  8,
+			ChecksumOverride: "tokenhub-schema-directory-schema-v1",
+		},
 	}
 }
 

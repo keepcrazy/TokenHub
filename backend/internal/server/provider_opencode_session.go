@@ -217,5 +217,8 @@ func textFromContent(raw json.RawMessage) string {
 			texts = append(texts, value)
 		}
 	}
+	if len(texts) == 0 && len(parts) > 0 {
+		return string(raw) // Non-text parts (for example images) still need session affinity.
+	}
 	return strings.Join(texts, " ")
 }

@@ -133,6 +133,29 @@ func TestOpenAICompatibleRequestOpenCodeSessionFallbacks(t *testing.T) {
 	})
 }
 
+func TestOpenCodeSessionFallbackForImageOnlyInput(t *testing.T) {
+	ctx := withOpenCodeSession(context.Background(), "secret", "key-1", "")
+	for _, tc := range []struct {
+		name, path, body, grown string
+	}{
+		{"chat", "/chat/completions", `{"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://example.test/a.png"}}]}]}`, `{"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://example.test/a.png"}}]},{"role":"assistant","content":"done"}]}`},
+		{"responses", "/responses", `{"input":[{"role":"user","content":[{"type":"input_image","image_url":"https://example.test/a.png"}]}]}`, `{"input":[{"role":"user","content":[{"type":"input_image","image_url":"https://example.test/a.png"}]},{"role":"assistant","content":[{"type":"output_text","text":"done"}]}]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			value := func(body string) string {
+				request, err := openAICompatibleRequest(ctx, openCodeTestProvider(), http.MethodPost, "", tc.path, []byte(body))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return request.Header.Get(openCodeSessionHeaderName)
+			}
+			if first := value(tc.body); first == "" || value(tc.grown) != first {
+				t.Fatalf("image-only conversation lost stable session affinity: %q", first)
+			}
+		})
+	}
+}
+
 func TestConversationPrefixNeedsAUserMessage(t *testing.T) {
 	if got := conversationPrefix([]byte(`{"model":"m","messages":[{"role":"system","content":"be brief"}]}`)); got != "" {
 		t.Fatalf("conversationPrefix without a user message = %q, want empty", got)

@@ -2,17 +2,14 @@
 .provider-config-pane {
   min-width: 0;
 }
-
 .provider-wizard-stepper {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
-
 .provider-wizard-panel {
   margin-bottom: 12px;
   display: grid;
   gap: 12px;
 }
-
 .provider-access-options {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

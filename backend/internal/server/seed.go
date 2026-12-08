@@ -25,7 +25,10 @@ func RunStartupBootstrap(ctx context.Context, store *GormStore, config Config) e
 		if err := contextual.NormalizeProviderAdapterTypes(leaseCtx); err != nil {
 			return err
 		}
-		return seed(contextual, config)
+		if err := seed(contextual, config); err != nil {
+			return err
+		}
+		return nil
 	})
 }
 

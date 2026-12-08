@@ -6,6 +6,16 @@ TokenHub 面向私有化部署，由 Go 后端、Next.js 管理后台和 SQLite 
 
 使用订阅账户时，先参阅[订阅与账户 Provider](subscription-providers.md)，了解 Node 与 Claude CLI 依赖、远程 OAuth 回调和同实例会话要求。
 
+## 通讯录同步安全规则
+
+通过通讯录同步新发放的 API Key，日 Token 限额为 100,000,000，最大并发为 20。已有 Key 保持不变。
+
+只有现有平台管理员（`admin` 和 `system_admin`）可以使用通讯录同步接口。普通绑定要求员工和账号均未被其他关系占用；重复提交同一关系保持幂等。替换绑定必须通过人工认领明确提交旧关系并确认。
+
+同步会先校验全部部门和分页，再将通讯录与成功基准一起提交。失败或部分失败保留之前的数据。分页循环或页数超限会使任务失败。最后成功基准会在重启后恢复，重启时未完成的运行任务标记失败。有效的空通讯录必须由管理员确认对应任务 ID 后才改变离职判断；确认不会自动停用账号。
+
+对“疑似离职”和“从未出现”两类账号，管理员都可以人工认领或离职处置。只有明确确认后，才会在一个事务内停用账号及其全部 Key；不在通讯录中不等于离职。已停用账号不能再获得 Key，其 Key 也无法认证。当前按单后端实例运行，多实例同步协调延后处理。初始密码行为保持不变。
+
 ## 数据库选择
 
 TokenHub 支持两种数据库后端：
@@ -369,6 +379,9 @@ docker inspect --format 'memory={{.HostConfig.Memory}} memory_swap={{.HostConfig
 | `TOKENHUB_ENV` | `prod` | 运行环境标识 |
 | `TOKENHUB_HTTP_ADDR` | `:8080` | 后端监听地址 |
 | `TOKENHUB_PUBLIC_BASE_URL` | `http://localhost:8080` | 展示给用户的后端地址 |
+| `TOKENHUB_FEISHU_APP_ID` | 空 | 飞书通讯录同步应用 ID |
+| `TOKENHUB_FEISHU_APP_SECRET` | 空 | 飞书通讯录同步应用密钥 |
+| `TOKENHUB_FEISHU_EMAIL_DOMAIN` | `suijin.com` | 新建账号使用的邮箱域名 |
 | `TOKENHUB_RELEASE_REPOSITORY` | `astaxie/TokenHub` | 版本检查使用的可信公开 GitHub 仓库，格式为 `owner/repository` |
 | `TOKENHUB_DEPLOYMENT_TYPE` | 编译期取值 | 覆盖二进制中编译的部署类型：`source`、`container` 或 `native`。Compose 文件设置为 `container` |
 | `TOKENHUB_MANAGED_UPDATES` | `false` | 允许容器部署执行在线更新与回退；原生部署始终允许 |

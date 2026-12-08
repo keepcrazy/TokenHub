@@ -230,6 +230,11 @@ export function loadPlanForView(user: AdminUser, view: ViewKey): LoadPlan {
       addResourceDependency(plan, "teams");
       addResourceDependency(plan, "role-configs");
       break;
+    // contact-sync: key and team dependencies
+    case "contact-sync":
+      plan.keys = can("api-keys");
+      addResourceDependency(plan, "teams");
+      break;
     case "settings":
       plan.providers = true;
       plan.plugins = true;

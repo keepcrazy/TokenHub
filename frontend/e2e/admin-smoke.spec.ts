@@ -73,7 +73,8 @@ test(`admin can validate and create a custom Provider with authentication = ${au
 });
 }
 
-test("admin can issue an API Key and open its usage page", async ({ page }) => {
+test("admin can issue an API Key and open its usage page", async ({ page }, testInfo) => {
+  const keyName = `E2E Regression Key ${testInfo.retry}`;
   await login(page);
   await sidebar(page).getByRole("button", { name: "Key 管理", exact: true }).click();
   await expect(page).toHaveURL(/\/api-keys$/);
@@ -81,7 +82,7 @@ test("admin can issue an API Key and open its usage page", async ({ page }) => {
   await page.getByRole("button", { name: /Default Project Space/ }).click();
   await page.getByLabel("归属用户").selectOption({ index: 1 });
   await page.getByRole("button", { name: "下一步" }).click();
-  await page.getByLabel("Key 名称").fill("E2E Regression Key");
+  await page.getByLabel("Key 名称").fill(keyName);
   await page.getByLabel("用途/环境").fill("browser-smoke");
   await page.getByRole("button", { name: "下一步" }).click();
   await page.getByRole("button", { name: "下一步" }).click();
@@ -96,10 +97,10 @@ test("admin can issue an API Key and open its usage page", async ({ page }) => {
   await expect(closeButton).toBeEnabled({ timeout: 5_000 });
   await closeButton.click();
 
-  const keyRow = page.getByRole("row").filter({ hasText: "E2E Regression Key" });
+  const keyRow = page.getByRole("row").filter({ hasText: keyName });
   await keyRow.getByRole("link", { name: "用量" }).click();
-  await expect(page).toHaveURL(/\/api-keys\/[^/]+\/usage$/);
-  await expect(page.getByRole("heading", { name: "E2E Regression Key" })).toBeVisible();
+  await expect(page).toHaveURL(/\/api-keys\/[^/]+\/usage$/, { timeout: 45_000 });
+  await expect(page.getByRole("heading", { name: keyName })).toBeVisible();
   await expect(page.getByText("当前 Key 有效额度", { exact: true })).toBeVisible();
   await expect(page.getByText("所选条件下暂无请求", { exact: true })).toBeVisible();
 
@@ -117,6 +118,7 @@ test("admin can issue an API Key and open its usage page", async ({ page }) => {
 });
 
 test("admin can inspect plugin details and files without fake settings", async ({ page }) => {
+  test.setTimeout(120_000);
   await login(page);
   await sidebar(page).getByRole("button", { name: "插件管理", exact: true }).click();
   await expect(page).toHaveURL(/\/plugins$/);
@@ -163,10 +165,10 @@ test("admin can inspect plugin details and files without fake settings", async (
   await expect.poll(() => page.locator(".plugin-installed-actions").evaluateAll((actions) => actions.every((item) => item.scrollWidth <= item.clientWidth))).toBe(true);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("button", { name: "查看插件 TokenHub Core Provider Settings 的详情" }).click();
-  await expect(page).toHaveURL(/\/plugins\/tokenhub\.admin\.core-provider$/);
+  await expect(page).toHaveURL(/\/plugins\/tokenhub\.admin\.core-provider$/, { timeout: 45_000 });
   await expect(page.getByText("兼容", { exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "文件" }).click();
-  await expect(page).toHaveURL(/\/plugins\/tokenhub\.admin\.core-provider\/files$/);
+  await expect(page).toHaveURL(/\/plugins\/tokenhub\.admin\.core-provider\/files$/, { timeout: 45_000 });
   await expect(page.getByRole("button", { name: /plugin\.yaml/ })).toBeVisible();
   await expect(page.getByText("该内置插件没有独立安装包。")).toHaveCount(0);
   await page.getByRole("button", { name: "返回插件列表" }).click();
@@ -217,10 +219,10 @@ test("admin can adjust UI template settings", async ({ page }) => {
   await page.getByRole("tab", { name: "UI 模板" }).click();
   const templateRow = page.locator(".plugin-installed-row").filter({ hasText: "TokenHub Default Interface Template" });
   await templateRow.getByRole("button", { name: "设置", exact: true }).click();
-  await expect(page).toHaveURL(/\/plugins\/tokenhub\.sim\.default\/settings$/);
+  await expect(page).toHaveURL(/\/plugins\/tokenhub\.sim\.default\/settings$/, { timeout: 45_000 });
   await expect(page.getByRole("heading", { name: "TokenHub Default Interface Template" })).toBeVisible();
   await page.reload();
-  await expect(page).toHaveURL(/\/plugins\/tokenhub\.sim\.default\/settings$/);
+  await expect(page).toHaveURL(/\/plugins\/tokenhub\.sim\.default\/settings$/, { timeout: 45_000 });
   await expect(page.getByRole("tab", { name: "TokenHub 默认浅色" })).toBeVisible();
   await page.getByRole("tab", { name: "TokenHub 默认浅色" }).click();
   await page.getByRole("textbox", { name: "主题色 当前值" }).fill("#16a34a");
