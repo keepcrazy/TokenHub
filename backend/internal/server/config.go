@@ -32,7 +32,6 @@ type Config struct {
 	FeishuAppID                string
 	FeishuAppSecret            string
 	FeishuEmailDomain          string
-	ContactSyncDemo            bool
 	DatabaseURL                string
 	SQLiteBackupDir            string
 	ModelCatalogFile           string
@@ -171,7 +170,6 @@ func ConfigFromEnv() Config {
 		FeishuAppID:                        getenv("TOKENHUB_FEISHU_APP_ID", ""),
 		FeishuAppSecret:                    getenv("TOKENHUB_FEISHU_APP_SECRET", ""),
 		FeishuEmailDomain:                  getenv("TOKENHUB_FEISHU_EMAIL_DOMAIN", "suijin.com"),
-		ContactSyncDemo:                    getenvBool("TOKENHUB_CONTACT_SYNC_DEMO", false),
 		DatabaseURL:                        resolveDatabaseURL(),
 		SQLiteBackupDir:                    getenv("TOKENHUB_SQLITE_BACKUP_DIR", defaultSQLiteBackupDir()),
 		ModelCatalogFile:                   getenv("TOKENHUB_MODEL_CATALOG_FILE", defaultModelCatalogFile()),

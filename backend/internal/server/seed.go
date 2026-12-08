@@ -28,9 +28,6 @@ func RunStartupBootstrap(ctx context.Context, store *GormStore, config Config) e
 		if err := seed(contextual, config); err != nil {
 			return err
 		}
-		if config.ContactSyncDemo {
-			return seedContactSyncDemo(contextual)
-		}
 		return nil
 	})
 }

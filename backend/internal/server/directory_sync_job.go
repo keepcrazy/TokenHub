@@ -130,10 +130,6 @@ func (s *Server) handleAdminContactSyncStatus(w http.ResponseWriter, r *http.Req
 }
 
 func (s *Server) runContactSync(job *contactSyncJob) {
-	if s.config.ContactSyncDemo {
-		s.runContactSyncDemo(job)
-		return
-	}
 	if strings.TrimSpace(s.config.FeishuAppID) == "" || strings.TrimSpace(s.config.FeishuAppSecret) == "" {
 		s.finishDirectorySync(job, feishuSnapshot{}, fmt.Errorf("feishu app credentials are not configured"))
 		return

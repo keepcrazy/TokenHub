@@ -309,11 +309,6 @@ func newWithConfig(store Store, config Config, dependencies ApplicationDependenc
 	if err := s.restoreDirectorySyncState(); err != nil {
 		panic(fmt.Errorf("restore directory sync state: %w", err))
 	}
-	if config.ContactSyncDemo {
-		job := &contactSyncJob{ID: "contact-sync-demo", Status: "running", StartedAt: time.Now().UTC()}
-		contactSyncJobs.Store(s, job)
-		s.runContactSyncDemo(job)
-	}
 	if config.ResponseWorkerStartupEnabled {
 		// Every replica must poll the durable queue even when it was empty at startup.
 		// Otherwise a replica that never handled a submission cannot take over after
