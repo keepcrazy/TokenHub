@@ -219,8 +219,12 @@ func classifyCodexHTTPError(status int, headers http.Header, body []byte) error 
 	publicCode := "codex_upstream_error"
 	publicStatus := status
 	switch {
-	case strings.Contains(lowerCode, "unsupported_model") ||
-		(strings.Contains(lowerMessage, "model") && strings.Contains(lowerMessage, "not supported")):
+	// ponytail: Keep message-only model matching narrow; expand it only for observed upstream formats.
+	case !strings.HasPrefix(lowerMessage, "unsupported value:") &&
+		(strings.Contains(lowerCode, "unsupported_model") ||
+			(strings.HasPrefix(lowerMessage, "the '") && strings.Contains(lowerMessage, "' model is not supported")) ||
+			((strings.HasPrefix(lowerMessage, "model ") || strings.HasPrefix(lowerMessage, "the model ")) &&
+				strings.HasSuffix(strings.TrimSuffix(lowerMessage, "."), " is not supported"))):
 		disposition = ProviderErrorModelUnsupported
 		publicCode = "codex_model_unsupported"
 	case codexErrorContains(lowerCode, lowerMessage, "context_window", "context length", "too many tokens"):
